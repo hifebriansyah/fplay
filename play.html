@@ -219,6 +219,15 @@
       button.hidden = false;
     }
 
+    /**
+     * With VSync the emulator runs one frame per screen refresh. On a low battery
+     * browsers refresh only 30 times a second, so games ran at half speed and the
+     * sound stuttered. Off unless the player chose it for this game.
+     */
+    function freeSpeed() {
+      if (!EJS_emulator.settings.vsync) EJS_emulator.changeSettingOption("vsync", "disabled", true);
+    }
+
     // --- Controller --------------------------------------------------------
 
     /**
@@ -301,6 +310,7 @@
           // On leaving, EmulatorJS 4.2.3 unmounts the save folder while a sync is
           // still queued, which then empties this browser's copy of the saves.
           EJS_emulator.functions.exit = [() => EJS_emulator.gameManager.functions.saveSaveFiles()];
+          freeSpeed();
           useFilter();
           fixPadButtons();
           try {

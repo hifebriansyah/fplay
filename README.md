@@ -70,6 +70,12 @@ a higher resolution needs `mednafen_psx_hw` and its BIOS. Raising the PSP's inte
 resolution made no visible difference in our test, and froze the game when changed
 while playing.
 
+## Speed
+
+VSync is off, so games keep full speed when the browser saves battery and draws only
+30 frames a second. If the picture tears, turn VSync on in the settings menu. That
+is remembered for that game.
+
 ## Make images smaller
 
 The browser downloads the whole image and keeps it in RAM, so smaller images start
