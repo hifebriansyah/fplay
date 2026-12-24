@@ -36,6 +36,7 @@ use tower_http::services::ServeFile;
 
 mod chd_iso;
 mod games;
+mod profile;
 #[cfg(test)]
 mod tests;
 
@@ -45,6 +46,7 @@ const FOREVER: &str = "private, max-age=31536000, immutable";
 /// The browser asks every time and gets a 304 if nothing changed.
 const REVALIDATE: &str = "private, no-cache";
 const MAX_SAVE: usize = 256 << 20;
+const PROFILE: &str = "saves/profile.json";
 
 /// Everything has to come from this server. EmulatorJS would otherwise look for
 /// updates and missing cores on its CDN.
@@ -432,6 +434,38 @@ async fn store(
     Ok((StatusCode::NO_CONTENT, [(header::ETAG, tag)]).into_response())
 }
 
+async fn profile(State(app): Shared) -> Result<impl IntoResponse, Error> {
+    let file = app.root.join(PROFILE);
+    let profile = tokio::task::spawn_blocking(move || profile::Profile::read(&file))
+        .await
+        .map_err(internal)?
+        .map_err(internal)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(profile)))
+}
+
+/// Adds play time and achievements, and answers with the game's new totals.
+async fn played(
+    State(app): Shared,
+    Json(played): Json<profile::Played>,
+) -> Result<impl IntoResponse, Error> {
+    if !played.is_valid() {
+        return Err((StatusCode::BAD_REQUEST, "Not something a player sends"));
+    }
+    let _saving = app.saving.lock().await;
+    let file = app.root.join(PROFILE);
+    let game = tokio::task::spawn_blocking(move || {
+        let now = UNIX_EPOCH.elapsed().map_or(0, |t| t.as_secs());
+        let mut profile = profile::Profile::read(&file)?;
+        let game = profile.add(played, now);
+        profile.write(&file)?;
+        std::io::Result::Ok(game)
+    })
+    .await
+    .map_err(internal)?
+    .map_err(internal)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(game)))
+}
+
 fn page(html: &'static str) -> impl IntoResponse {
     ([(header::CACHE_CONTROL, "no-cache")], Html(html))
 }
@@ -493,6 +527,10 @@ fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
     Router::new()
         .route("/", get(async || page(include_str!("../index.html"))))
         .route("/play", get(async || page(include_str!("../play.html"))))
+        .route(
+            "/profile",
+            get(async || page(include_str!("../profile.html"))),
+        )
         .route("/disc.js", get(async || script(include_str!("../disc.js"))))
         .route(
             "/states.js",
@@ -507,11 +545,20 @@ fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
             "/cheats.js",
             get(async || script(include_str!("../cheats.js"))),
         )
+        .route(
+            "/achievements.js",
+            get(async || script(include_str!("../achievements.js"))),
+        )
+        .route(
+            "/progress.js",
+            get(async || script(include_str!("../progress.js"))),
+        )
         .route("/cheats/{name}", get(cheats))
         .route("/core/pcsx_rearmed.json", get(core_report))
         .route("/core/pcsx_rearmed-wasm.data", get(core))
         .route("/api/games", get(library))
         .route("/api/saves", get(saves))
+        .route("/api/profile", get(profile).post(played))
         .route("/saves/{*path}", get(load).put(store))
         .route(&format!("/ejs/{EJS}/{{*path}}"), get(emulator))
         .route("/disc/{*path}", get(disc))

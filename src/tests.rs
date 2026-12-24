@@ -172,6 +172,8 @@ async fn serves_the_scripts() {
         "/mods.js",
         "/filters.js",
         "/cheats.js",
+        "/achievements.js",
+        "/progress.js",
     ] {
         let (status, headers, body) = dir.get(url).await;
         assert_eq!(status, 200, "{url}");
@@ -242,6 +244,62 @@ async fn never_replaces_a_newer_save() {
     let (_, _, list) = dir.get("/api/saves").await;
     assert_eq!(list.matches("path").count(), 1);
     assert!(list.contains("\"time\":1"), "{list}");
+}
+
+#[tokio::test]
+async fn adds_up_what_was_played() {
+    let dir = Dir::new("profile");
+    let json = [("content-type", "application/json")];
+    let post = async |body| dir.send("POST", "/api/profile", &json, body).await;
+    assert_eq!(dir.get("/api/profile").await.2, r#"{"games":{}}"#);
+
+    let one =
+        r#"{"system":"ps1","name":"A","path":"A.chd","seconds":30,"wins":2,"unlocked":["first"]}"#;
+    assert_eq!(post(one).await.0, 200);
+    let two = r#"{"system":"ps1","name":"A","path":"A (Disc 2).chd","seconds":12,"unlocked":["first","second"]}"#;
+    let (status, _, game) = post(two).await;
+    assert_eq!(status, 200);
+    let game: serde_json::Value = serde_json::from_str(&game).unwrap();
+    assert_eq!(game["seconds"], 42);
+    assert_eq!(game["wins"], 2);
+    assert_eq!(game["path"], "A (Disc 2).chd");
+    assert_eq!(game["unlocked"].as_object().unwrap().len(), 2);
+
+    for bad in [
+        r#"{"system":"../x","name":"A","path":"a"}"#,
+        r#"{"system":"ps1","name":"","path":"a"}"#,
+        r#"{"system":"ps1","name":"A","path":"a","seconds":99999}"#,
+        r#"{"system":"ps1","name":"A","path":"a","unlocked":["<b>"]}"#,
+    ] {
+        assert_eq!(post(bad).await.0, 400, "{bad}");
+    }
+
+    // A file that cannot be read is left alone.
+    dir.write("saves/profile.json", "{ broken");
+    assert_eq!(post(one).await.0, 500);
+    let left = files::read(dir.0.join("saves/profile.json")).unwrap();
+    assert_eq!(left, b"{ broken");
+}
+
+#[test]
+fn keeps_two_weeks_of_days_and_the_first_unlock() {
+    let day = 24 * 60 * 60;
+    let mut profile = profile::Profile::default();
+    let played = || profile::Played {
+        system: "ps1".into(),
+        name: "A".into(),
+        path: "a".into(),
+        seconds: 60,
+        wins: 0,
+        unlocked: ["first".to_owned()].into(),
+    };
+    profile.add(played(), 100 * day);
+    profile.add(played(), 113 * day);
+    let game = profile.add(played(), 114 * day);
+    assert_eq!(game.seconds, 180);
+    assert_eq!(game.days.into_keys().collect::<Vec<_>>(), [113, 114]);
+    assert_eq!((game.first, game.last), (100 * day, 114 * day));
+    assert_eq!(game.unlocked["first"], 100 * day);
 }
 
 #[tokio::test]

@@ -51,6 +51,9 @@ export class Cheats {
 
   get active() { return this.groups.flatMap((group) => group.cheats).filter((cheat) => cheat.on); }
 
+  /** Whether any cheat is on, from the list or typed. */
+  get on() { return this.active.length > 0 || EJS_emulator.cheats.some((cheat) => cheat.checked); }
+
   /** Once the game runs. */
   async start() {
     if (this.system !== "ps1") return;

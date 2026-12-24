@@ -146,6 +146,41 @@ The lists are in `cheats/`, as text. To add a game: make a list, name it in `LIS
 [DuckStation cheat database](https://github.com/duckstation/chtdb) and
 [Almar's Guides](https://almarsguides.com).
 
+## Activity and achievements
+
+The **Activity** button on the list opens `/profile`: the games played, newest first, with
+the time played (in all and in the past two weeks) and the achievements of each.
+
+Time counts while a game runs and its tab can be seen. Pausing or hiding the tab stops
+it. All discs of a game count as one, and so do all browsers.
+
+These games have achievements, for the US versions:
+
+| Game | Achievements |
+|---|---|
+| Castlevania: Symphony of the Night | 40 |
+| Grandia | 25 |
+| Thousand Arms | 24 |
+
+- Grandia follows its HD Remaster on Steam: 15 achievements have the same name there, with
+  the share of Steam players who have them. "Besties" and "Spaced Out" have a slightly
+  different condition. Steam's other 21 are left out, mostly boss fights and mini-games,
+  because it is not known where the game keeps them. The other lists are made in the same way.
+- One unlocks when it happens while you play. A save where it already happened does not
+  unlock it, and neither does anything while a cheat is on.
+- Without a connection an unlock stays in the browser, and is sent the next time the game
+  runs.
+- They need the `pcsx_rearmed` emulator, which is the default.
+
+How it works: twice a second `progress.js` reads the game's memory inside the emulator,
+which takes about 0.01 ms, and compares it with the conditions in `achievements.js`. The
+server adds up what browsers send in `saves/profile.json`. The conditions were tried by
+changing the memory, not by playing the games to the end, so some may not work as
+described.
+
+To add a game: write a set in `achievements.js` with the addresses, for example from its
+cheats, and name it in `SETS`.
+
 ## Speed
 
 VSync is on, which is smoothest, and on screens faster than 60 Hz the emulator skips the
@@ -247,9 +282,11 @@ cargo test
 | File | What it is |
 |---|---|
 | `src/main.rs` | Server, caching, saves, stopping when idle |
+| `src/profile.rs` | Play time and achievements, `saves/profile.json` |
 | `src/games.rs` | Finds games and writes cue sheets |
 | `src/chd_iso.rs` | Unpacks PSP `.chd` images |
 | `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js`, `cheats.js` | The list, the player, disc streaming, save states, mods per game and cheats, built into the binary |
+| `profile.html`, `progress.js`, `achievements.js` | The activity page, counting time and seeing achievements, and what they are |
 | `cheats/` | The cheats of each game |
 | `cores/` | fplay's PS1 core with widescreen, its changes and how to build it |
 | `vendor.sh`, `vendor.sha256` | Downloads EmulatorJS, with checksums |

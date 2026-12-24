@@ -31,6 +31,10 @@
     .search svg { width: 16px; height: 16px; }
     .search:focus-within { border-color: var(--accent); }
     .search input { width: 100%; padding: 10px 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 16px; }
+    .profile { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: inherit; font-size: 14px; text-decoration: none; white-space: nowrap; }
+    .profile:hover, .profile:focus-visible { border-color: var(--accent); background: var(--surface-2); outline: 0; }
+    .profile svg { width: 18px; height: 18px; color: var(--accent-text); }
+    @media (max-width: 600px) { .profile { padding: 0 13px; } .profile span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
     h2 { margin: 24px 0 12px; font-size: 16px; }
     h2 span { color: var(--muted); font-weight: 400; }
     ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
@@ -65,6 +69,10 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
       <input type="search" placeholder="Search games" aria-label="Search games">
     </label>
+    <a class="profile" href="/profile">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
+      <span>Activity</span>
+    </a>
   </header>
   <main id="list"></main>
 

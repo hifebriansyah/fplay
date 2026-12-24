@@ -93,6 +93,15 @@
     #continue img { height: 44px; border-radius: 5px; }
     #continue img[hidden] { display: none; }
     #continue button:not(button + button) { min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: #6366f1; font-weight: 600; }
+    #toast { inset: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) auto; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; margin: 0; padding: 12px; border: 1px solid #3a3745; border-radius: 12px; background: #18171cf7; color: #f3f2f7; pointer-events: none; }
+    #toast:popover-open { display: flex; align-items: center; gap: 12px; animation: rise .35s ease-out; }
+    #toast .icon { flex: none; display: grid; place-content: center; width: 52px; height: 52px; border-radius: 10px; background: #6366f1; }
+    #toast .icon svg { width: 28px; height: 28px; }
+    #toast p { margin: 0; color: #a5b4fc; font-size: 12px; }
+    #toast b { display: block; margin: 1px 0; font-size: 15px; }
+    #toast small { display: block; color: #b9b6c6; font-size: 12px; line-height: 1.35; }
+    @keyframes rise { from { transform: translateY(calc(100% + 24px)); } }
+    @media (prefers-reduced-motion: reduce) { #toast:popover-open { animation: none; } }
     @media (max-width: 600px) {
       #states { padding: 14px; }
       .slots { grid-template-columns: 1fr 1fr; }
@@ -163,12 +172,18 @@
     </footer>
   </dialog>
 
+  <div id="toast" popover="manual" role="status">
+    <span class="icon"></span>
+    <div><p>Achievement unlocked</p><b></b><small></small></div>
+  </div>
+
   <script type="module">
     import { Disc } from "/disc.js";
     import { States } from "/states.js";
     import { Mods } from "/mods.js";
     import { SHARP, filters } from "/filters.js";
     import { Cheats } from "/cheats.js";
+    import { Progress } from "/progress.js";
 
     const SAVES = "/data/saves/"; // where EmulatorJS keeps saves, backed by IndexedDB
     const SYNC_EVERY = 10_000;
@@ -400,7 +415,7 @@
       };
     }
 
-    function keepSynced(saves, states) {
+    function keepSynced(saves, states, progress) {
       let running = null;
       const sync = () => running ??= saves.sync().catch(console.error).finally(() => { running = null; });
       setInterval(sync, SYNC_EVERY);
@@ -409,7 +424,7 @@
         if (event.metaKey || event.ctrlKey || event.shiftKey) return;
         event.preventDefault();
         await running;
-        await Promise.race([Promise.all([sync(), states.auto()]), new Promise((r) => setTimeout(r, 5000))]);
+        await Promise.race([Promise.all([sync(), states.auto(), progress.report()]), new Promise((r) => setTimeout(r, 5000))]);
         location.href = "/";
       });
     }
@@ -569,6 +584,7 @@
 
       const mods = new Mods(game);
       const cheats = new Cheats(game);
+      const progress = new Progress({ game, name, cheating: () => cheats.on });
       const data = `/ejs/${ejs}/`;
       Object.assign(window, {
         EJS_player: "#game",
@@ -609,6 +625,7 @@
           mods.start();
           states.start();
           cheats.start().catch(console.error); // without the list, the emulator's own menu opens
+          progress.start().catch(console.error);
           if (disc) showRing(disc);
           fixPadButtons();
           try {
@@ -619,12 +636,12 @@
             EJS_emulator.displayMessage("Saves could not be loaded from the server. Reload to try again.", 10_000);
             return;
           }
-          keepSynced(saves, states);
+          keepSynced(saves, states, progress);
         },
       });
       Object.assign(window, { EJS_shaders: filters(mods.finer) }, mods.config());
       const states = new States({ system: game.system, name, saveUrl });
-      window.fplayDisc = disc; // to look at from the console
+      Object.assign(window, { fplayDisc: disc, fplayProgress: progress }); // to look at from the console
 
       const script = document.createElement("script");
       script.src = `${data}loader.js`;
