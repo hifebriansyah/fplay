@@ -219,6 +219,24 @@
       button.hidden = false;
     }
 
+    // --- Controller --------------------------------------------------------
+
+    /**
+     * EmulatorJS puts Cross and Circle, and Square and Triangle, the wrong way
+     * round for a PlayStation controller. Correct its defaults, also where it has
+     * saved them for a game. Buttons the player chose are left alone.
+     */
+    function fixPadButtons() {
+      const emulator = EJS_emulator;
+      const theirs = { 0: "BUTTON_2", 8: "BUTTON_1", 1: "BUTTON_4", 9: "BUTTON_3" };
+      const ours = { 0: "BUTTON_1", 8: "BUTTON_2", 1: "BUTTON_3", 9: "BUTTON_4" };
+      for (const { 0: pad } of [emulator.defaultControllers, emulator.controls]) {
+        if (!Object.entries(theirs).every(([id, button]) => pad[id]?.value2 === button)) continue;
+        for (const id in ours) pad[id].value2 = ours[id];
+      }
+      emulator.checkGamepadInputs(); // refreshes the settings menu
+    }
+
     // --- Start -------------------------------------------------------------
 
     function explainIsolation() {
@@ -284,6 +302,7 @@
           // still queued, which then empties this browser's copy of the saves.
           EJS_emulator.functions.exit = [() => EJS_emulator.gameManager.functions.saveSaveFiles()];
           useFilter();
+          fixPadButtons();
           try {
             await saves.restore();
           } catch (error) {

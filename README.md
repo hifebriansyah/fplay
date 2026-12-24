@@ -51,6 +51,13 @@ named `scph5500.bin`, `scph5501.bin` or `scph5502.bin`, matching the game's regi
 in `(Disc 1)`, `(Disc 2)`, they share a memory card. Save, go back, and start the
 next disc.
 
+## Controller
+
+A PlayStation or Xbox controller works in the browser: press any button on it once.
+On the Mac, [DS4Mac](https://github.com/hifebriansyah/ds4mac) can run next to it if
+its **fplay** profile is chosen. Its other profiles press keys that mean something
+else here.
+
 ## Smooth picture
 
 The round button at the top right of the player switches a filter that rounds the
