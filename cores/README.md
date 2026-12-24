@@ -20,6 +20,12 @@ video memory they came from changes.
 shows a new one, shapes with the same texture are paired up and drawn once more on
 their way from one place to the other. If too few match, as when the scene changes,
 the new picture is shown directly.
+A game can load the textures of its next picture before it shows this one, so video
+memory is kept as it was when the picture was drawn.
+
+**Changes of scene.** For a fade or the start of a battle, the game copies its screen to
+another place in video memory and draws it from there, whole or in pieces. The wide
+picture is kept with such a copy and drawn instead, sides included.
 
 **Per game.** Most games skip what is outside their screen, so there is nothing to
 show there. `wide_patch` in `wide.c` changes the code in the game's memory that decides
