@@ -28,9 +28,17 @@
       display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
       background: #18171ccc; color: inherit; opacity: .7; cursor: pointer;
     }
+    #ring { position: fixed; z-index: 10; top: calc(max(12px, env(safe-area-inset-top)) + 54px); right: max(12px, env(safe-area-inset-right)); width: 44px; color: #f3f2f7; font-size: 10px; text-align: center; text-shadow: 0 1px 3px #000; font-variant-numeric: tabular-nums; white-space: nowrap; opacity: .85; pointer-events: none; }
+    #ring[hidden] { display: none; }
+    #ring svg { display: block; width: 44px; height: 44px; background: #18171ccc; border-radius: 50%; transform: rotate(-90deg); }
+    #ring circle { fill: none; stroke: #3a3745; stroke-width: 3; }
+    #ring circle + circle { stroke: #818cf8; stroke-linecap: round; transition: stroke-dashoffset .5s linear; }
+    #ring.offline circle + circle { stroke: #fbbf24; }
+    #ring b { position: absolute; top: 0; left: 0; width: 44px; line-height: 44px; font-size: 12px; }
+    #ring span { display: block; margin: 3px -8px 0; }
     #back { left: max(12px, env(safe-area-inset-left)); }
     #filter { right: max(12px, env(safe-area-inset-right)); }
-    @media (any-pointer: coarse) { #filter { right: calc(56px + env(safe-area-inset-right)); } } /* next to the touch menu icon */
+    @media (any-pointer: coarse) { #filter, #ring { right: calc(56px + env(safe-area-inset-right)); } } /* next to the touch menu icon */
     #filter[aria-pressed="true"] { background: #6366f1; }
     #filter[hidden] { display: none; }
     #back:hover, #back:focus-visible, #filter:hover, #filter:focus-visible { opacity: 1; }
@@ -56,8 +64,14 @@
     <!-- Lucide sparkles (ISC) -->
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>
   </button>
+  <div id="ring" role="progressbar" aria-label="Game download" hidden>
+    <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
+    <b></b><span></span>
+  </div>
 
   <script type="module">
+    import { Disc } from "/disc.js";
+
     const SAVES = "/data/saves/"; // where EmulatorJS keeps saves, backed by IndexedDB
     const SYNC_EVERY = 10_000;
     const message = document.querySelector("#message");
@@ -136,6 +150,7 @@
           timer = setInterval(draw, 250);
         },
         add(bytes) { done += bytes; },
+        get done() { return done; },
         title(text) { box.querySelector("h1").textContent = text; },
         hide() { clearInterval(timer); box.hidden = true; },
       };
@@ -161,6 +176,28 @@
       const fail = emulator.startGameError.bind(emulator);
       emulator.startGameError = (text) => { loader.hide(); fail(text); };
       emulator.on("start-clicked", () => loader.busy("Starting…"));
+    }
+
+    /** The ring under the filter button: how much of the disc is there while playing. */
+    function showRing(disc) {
+      const ring = document.querySelector("#ring");
+      const samples = [];
+      const draw = () => {
+        const now = performance.now();
+        samples.push([now, disc.received]);
+        while (samples.length > 2 && now - samples[0][0] > 4000) samples.shift();
+        const speed = (disc.received - samples[0][1]) / (now - samples[0][0] || 1) * 1000;
+        const percent = Math.floor(disc.loaded / disc.size * 100);
+        ring.hidden = disc.complete;
+        ring.classList.toggle("offline", disc.offline);
+        ring.setAttribute("aria-valuenow", percent);
+        ring.querySelector("circle + circle").setAttribute("stroke-dashoffset", 100 - percent);
+        ring.querySelector("b").textContent = `${percent}%`;
+        ring.querySelector("span").textContent = disc.offline ? "offline" : `${(speed / 1e6).toFixed(1)} MB/s`;
+        if (disc.complete) clearInterval(timer);
+      };
+      const timer = setInterval(draw, 500);
+      draw();
     }
 
     // --- Saves -------------------------------------------------------------
@@ -351,19 +388,24 @@
       message.replaceChildren("PSP games need a secure page, so they only run over localhost.\nRun this on your computer:\n", command, "\nthen open\n", link);
     }
 
-    /** Files to put next to the disc: its tracks, and for PS1 every BIOS, so the core picks by region. */
-    async function loadFiles(game, bios) {
-      const wanted = [
-        ...game.tracks,
-        ...(game.system === "ps1" ? bios.map((n) => ({ name: n.toLowerCase(), url: `/bios/${encodeURIComponent(n)}`, size: 0 })) : []),
-      ];
-      const total = wanted.reduce((sum, f) => sum + f.size, 0);
-      if (total) loader.begin(total);
-      const files = [];
-      for (const { name, url, size } of wanted) files.push([name, await download(url, size ? loader.add : null)]);
+    /** The PS1 disc, ready to start. The rest of it downloads while playing. */
+    async function openDisc(game) {
+      const disc = new Disc(game.tracks.length ? game.tracks : [game]);
+      loader.busy("Loading…");
+      let received = 0;
+      await disc.prepare(game.path, (bytes) => {
+        if (!bytes) return;
+        loader.begin(bytes);
+        received = setInterval(() => { loader.add(disc.received - loader.done); }, 100);
+      });
+      clearInterval(received);
       loader.hide();
-      return files;
+      disc.download();
+      return disc;
     }
+
+    /** Every PS1 BIOS, so the core can pick one by region. */
+    const loadBios = (names) => Promise.all(names.map(async (name) => [name.toLowerCase(), await download(`/bios/${encodeURIComponent(name)}`)]));
 
     async function start() {
       const [{ ejs, games, bios }, saveList] = await Promise.all([getJson("/api/games"), getJson("/api/saves")]);
@@ -373,7 +415,8 @@
       if (game.system === "psp" && !crossOriginIsolated) return explainIsolation();
 
       loader.title(game.title);
-      let files = await loadFiles(game, bios);
+      const disc = game.system === "ps1" ? await openDisc(game) : null;
+      let files = disc ? await loadBios(bios) : [];
       const versions = new Map(saveList.map((s) => [s.path, s.version]));
       const name = game.title.replace(/\s*[([](disc|disk|cd)\s*\d+[^)\]]*[)\]]/i, "").replace(/^\.+/, "");
       const saves = game.system === "ps1" ? memoryCard(name, versions) : memoryStick(versions);
@@ -396,6 +439,16 @@
           EJS_emulator.on("saveDatabaseLoaded", (FS) => {
             for (const [file, content] of files) FS.writeFile(`/${file}`, content);
             files = null;
+            if (!disc) return;
+            if (game.tracks.length) {
+              game.tracks.forEach((track, i) => disc.parts[i].attach(FS, `/${track.name}`));
+            } else {
+              const emulator = EJS_emulator;
+              emulator.downloadRom = async () => {
+                emulator.fileName = emulator.getBaseFileName(true);
+                disc.parts[0].attach(FS, `/${emulator.fileName}`);
+              };
+            }
           });
         },
         async EJS_onGameStart() {
@@ -405,6 +458,7 @@
           EJS_emulator.functions.exit = [() => EJS_emulator.gameManager.functions.saveSaveFiles()];
           freeSpeed();
           useFilter();
+          if (disc) showRing(disc);
           fixPadButtons();
           try {
             await saves.restore();
@@ -418,6 +472,7 @@
         },
       });
       useStates(game.system, name);
+      window.fplayDisc = disc; // to look at from the console
 
       const script = document.createElement("script");
       script.src = `${data}loader.js`;

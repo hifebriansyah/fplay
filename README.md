@@ -58,6 +58,18 @@ On the Mac, [DS4Mac](https://github.com/hifebriansyah/ds4mac) can run next to it
 its **fplay** profile is chosen. Its other profiles press keys that mean something
 else here.
 
+## Start before the download is done
+
+A PS1 game starts after the first few MB. The rest downloads while you play, from the
+place the game is reading. The ring under the filter button shows how much is there
+and the speed, and goes away when everything is there. A yellow ring means the server
+does not answer. When the game needs a part that is missing, it freezes until that
+part is there: about 0.1 s at 2.5 MB/s, at most 5 s when the server is gone.
+
+The browser keeps the last three PS1 games, also half downloaded ones, so the next
+start continues there. The code is in `disc.js`. PSP games still download completely
+before they start.
+
 ## Smooth picture
 
 The round button at the top right of the player switches a filter that rounds the
@@ -78,8 +90,8 @@ is remembered for that game.
 
 ## Make images smaller
 
-The browser downloads the whole image and keeps it in RAM, so smaller images start
-faster and use less memory.
+The browser downloads the whole image and keeps it in RAM, so smaller images are
+complete sooner and use less memory.
 The loading screen shows the size, speed and time left.
 
 PS1, `.cue` and `.bin` to `.chd`, with `chdman` (`sudo apt install mame-tools`, or
@@ -163,7 +175,7 @@ cargo test
 | `src/main.rs` | Server, caching, saves, stopping when idle |
 | `src/games.rs` | Finds games and writes cue sheets |
 | `src/chd_iso.rs` | Unpacks PSP `.chd` images |
-| `index.html`, `play.html` | The list and the player, built into the binary |
+| `index.html`, `play.html`, `disc.js` | The list, the player and disc streaming, built into the binary |
 | `vendor.sh`, `vendor.sha256` | Downloads EmulatorJS, with checksums |
 | `fplay.socket`, `fplay.service` | The systemd user units |
 | `deploy.sh` | Pull, build and restart on mf-asus |

@@ -428,6 +428,14 @@ fn page(html: &'static str) -> impl IntoResponse {
     ([(header::CACHE_CONTROL, "no-cache")], Html(html))
 }
 
+fn script(js: &'static str) -> impl IntoResponse {
+    let headers = [
+        (header::CACHE_CONTROL, "no-cache"),
+        (header::CONTENT_TYPE, "text/javascript; charset=utf-8"),
+    ];
+    (headers, js)
+}
+
 fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
     let app = Arc::new(App {
         root,
@@ -437,6 +445,7 @@ fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
     Router::new()
         .route("/", get(async || page(include_str!("../index.html"))))
         .route("/play", get(async || page(include_str!("../play.html"))))
+        .route("/disc.js", get(async || script(include_str!("../disc.js"))))
         .route("/api/games", get(library))
         .route("/api/saves", get(saves))
         .route("/saves/{*path}", get(load).put(store))
