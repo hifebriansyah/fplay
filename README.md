@@ -64,7 +64,7 @@ A PS1 game starts after the first few MB. The rest downloads while you play, fro
 place the game is reading. The ring under the filter button shows how much is there
 and the speed, and goes away when everything is there. A yellow ring means the server
 does not answer. When the game needs a part that is missing, it freezes until that
-part is there: about 0.1 s at 2.5 MB/s, at most 5 s when the server is gone.
+part is there: 0.1 to 0.3 s over Wi-Fi, at most 5 s when the server is gone.
 
 The browser keeps the last three PS1 games, also half downloaded ones, so the next
 start continues there. The code is in `disc.js`. PSP games still download completely
