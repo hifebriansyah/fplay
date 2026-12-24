@@ -1,0 +1,1554 @@
+diff --git a/Makefile b/Makefile
+index 179e22e..3d74689 100644
+--- a/Makefile
++++ b/Makefile
+@@ -263,7 +263,7 @@ frontend/menu.o: CFLAGS += -DHAVE_GLES
+ endif
+ 
+ # builtin gpu
+-OBJS += plugins/gpulib/gpu.o plugins/gpulib/vout_pl.o plugins/gpulib/prim.o
++OBJS += plugins/gpulib/gpu.o plugins/gpulib/vout_pl.o plugins/gpulib/prim.o plugins/gpulib/wide.o
+ ifeq "$(USE_ASYNC_GPU)" "1"
+ OBJS += plugins/gpulib/gpu_async.o
+ plugins/gpulib/%.o: CFLAGS += -DUSE_ASYNC_GPU
+diff --git a/frontend/libretro.c b/frontend/libretro.c
+index aad3c00..06d6e16 100644
+--- a/frontend/libretro.c
++++ b/frontend/libretro.c
+@@ -49,6 +49,12 @@
+ #include <libretro.h>
+ #include "libretro_core_options.h"
+ 
++/* plugins/gpulib/wide.c */
++void wide_set(int scale);
++void wide_set_smooth(int on);
++void wide_set_between(int on);
++void wide_patch(unsigned int *ram);
++
+ #ifdef USE_LIBRETRO_VFS
+ #include <streams/file_stream_transforms.h>
+ #endif
+@@ -192,11 +198,12 @@ static bool axis_bounds_modifier;
+ 
+ /* PSX max resolution is 640x512, but with enhancement it's 1024x512 */
+ #ifdef GPU_NEON
+-#define VOUT_MAX_WIDTH  1024
++#define VOUT_MAX_WIDTH  1792 /* wide_scale 4 */
+ #else
+-#define VOUT_MAX_WIDTH  640
++#define VOUT_MAX_WIDTH  1792
+ #endif
+-#define VOUT_MAX_HEIGHT 512
++#define VOUT_MAX_HEIGHT 1024
++static float vout_aspect = 4.0f / 3.0f;
+ 
+ //Dummy functions
+ bool retro_load_game_special(unsigned game_type, const struct retro_game_info *info, size_t num_info) { return false; }
+@@ -325,10 +332,11 @@ static void set_vout_fb(void)
+    }
+ }
+ 
++static unsigned int current_width;
++static unsigned int current_height;
++
+ static void vout_set_mode(int w, int h, int raw_w, int raw_h, int bpp)
+ {
+-   static unsigned int current_width;
+-   static unsigned int current_height;
+    vout_width = w;
+    vout_height = h;
+    psx_w = raw_w;
+@@ -346,8 +354,9 @@ static void vout_set_mode(int w, int h, int raw_w, int raw_h, int bpp)
+     * succeeds it doesn't actually change the format at least on Linux, and the
+     * docs say only retro_load_game() can do it */
+ 
+-   if (current_width != vout_width || current_height != vout_height)
++   if (current_width != vout_width || current_height != vout_height || vout_aspect != 4.0f / 3.0f)
+    {
++      vout_aspect = 4.0f / 3.0f;
+       current_width = vout_width;
+       current_height = vout_height;
+ 
+@@ -472,6 +481,41 @@ out:
+    pl_rearmed_cbs.flip_cnt++;
+ }
+ 
++/* The wide picture from plugins/gpulib/wide.c. `y` is where it starts. */
++static void vout_wide(const unsigned int *xrgb, int w, int h, int stride, int y, int out_h)
++{
++   int i, j;
++
++   if (vout_width != w || vout_height != out_h || vout_aspect == 4.0f / 3.0f)
++   {
++      struct retro_system_av_info info;
++      current_width = vout_width = w;
++      current_height = vout_height = out_h;
++      vout_aspect = 448.0f / 240.0f; /* WIDE_W */
++      retro_get_system_av_info(&info);
++      environ_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, &info.geometry);
++      set_vout_fb();
++   }
++   if (h < out_h)
++      memset(vout_buf_ptr, 0, vout_pitch_b * out_h);
++   if (y < 0) { xrgb -= y * stride; h += y; y = 0; }
++   h = min(h, out_h - y);
++   for (j = 0; j < h; j++, xrgb += stride)
++   {
++      unsigned char *dest = (unsigned char *)vout_buf_ptr + (y + j) * vout_pitch_b;
++      if (current_fmt == RETRO_PIXEL_FORMAT_XRGB8888)
++         memcpy(dest, xrgb, w * 4);
++      else
++         for (i = 0; i < w; i++)
++         {
++            unsigned int c = xrgb[i];
++            ((unsigned short *)dest)[i] = (c >> 8 & 0xf800) | (c >> 5 & 0x7e0) | (c >> 3 & 0x1f);
++         }
++   }
++   vout_fb_dirty = 1;
++   pl_rearmed_cbs.flip_cnt++;
++}
++
+ #ifdef _3DS
+ static u32 mapped_addrs[8];
+ static u32 mapped_ram, mapped_ram_src;
+@@ -756,6 +800,7 @@ struct rearmed_cbs pl_rearmed_cbs = {
+    .pl_vout_set_mode = vout_set_mode,
+    .pl_vout_flip     = vout_flip,
+    .pl_vout_close    = vout_close,
++   .pl_vout_wide     = vout_wide,
+    .cspace_blit      = bgr_to_fb_empty,
+    .mmap             = pl_mmap,
+    .munmap           = pl_munmap,
+@@ -1194,7 +1239,7 @@ void retro_get_system_av_info(struct retro_system_av_info *info)
+    info->geometry.base_height    = geom_height;
+    info->geometry.max_width      = VOUT_MAX_WIDTH;
+    info->geometry.max_height     = VOUT_MAX_HEIGHT;
+-   info->geometry.aspect_ratio   = 4.0 / 3.0;
++   info->geometry.aspect_ratio   = vout_aspect;
+ }
+ 
+ /* savestates */
+@@ -2152,6 +2197,22 @@ static void update_variables(bool in_flight)
+    frameskip_type_t prev_frameskip_type;
+    double old_fps = psxGetFps();
+ 
++   var.value = NULL;
++   var.value = NULL;
++   var.key = "pcsx_rearmed_widescreen_smooth";
++   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
++      wide_set_smooth(strcmp(var.value, "enabled") == 0);
++
++   var.value = NULL;
++   var.key = "pcsx_rearmed_widescreen_between";
++   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
++      wide_set_between(strcmp(var.value, "enabled") == 0);
++
++   var.value = NULL;
++   var.key = "pcsx_rearmed_widescreen";
++   if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
++      wide_set(atoi(var.value)); /* "disabled" is 0 */
++
+    var.value = NULL;
+    var.key = "pcsx_rearmed_frameskip_type";
+ 
+@@ -3402,6 +3463,7 @@ void retro_run(void)
+       update_variables(true);
+ 
+    psxRegs.stop = 0;
++   wide_patch((unsigned int *)psxM);
+    psxCpu->Execute(&psxRegs);
+ 
+    if (pl_rearmed_cbs.fskip_dirty == 1) {
+diff --git a/frontend/libretro_core_options.h b/frontend/libretro_core_options.h
+index dc0d4d7..52f16c5 100644
+--- a/frontend/libretro_core_options.h
++++ b/frontend/libretro_core_options.h
+@@ -441,6 +441,51 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+       },
+       "auto",
+    },
++   {
++      "pcsx_rearmed_widescreen",
++      "Widescreen",
++      NULL,
++      "Shows what the game draws to the left and right of its own screen, without stretching anything. The number is how sharp 3D is drawn, in times the resolution of the PSX.",
++      NULL,
++      "video",
++      {
++         { "disabled", NULL },
++         { "1x", NULL },
++         { "2x", NULL },
++         { "3x", NULL },
++         { "4x", NULL },
++         { NULL, NULL },
++      },
++      "disabled",
++   },
++   {
++      "pcsx_rearmed_widescreen_smooth",
++      "Widescreen: smooth textures",
++      NULL,
++      "Rounds the edges in characters, text and textures. Needs widescreen at 2x or more.",
++      NULL,
++      "video",
++      {
++         { "disabled", NULL },
++         { "enabled", NULL },
++         { NULL, NULL },
++      },
++      "disabled",
++   },
++   {
++      "pcsx_rearmed_widescreen_between",
++      "Widescreen: 60 pictures a second",
++      NULL,
++      "For games that make 30 or 20 pictures a second: draws more in between. The game's speed stays the same. Needs widescreen at 2x or more.",
++      NULL,
++      "video",
++      {
++         { "disabled", NULL },
++         { "enabled", NULL },
++         { NULL, NULL },
++      },
++      "disabled",
++   },
+    {
+       "pcsx_rearmed_rgb32_output",
+       "RGB32 output",
+diff --git a/frontend/plugin_lib.h b/frontend/plugin_lib.h
+index 11282d4..99c064d 100644
+--- a/frontend/plugin_lib.h
++++ b/frontend/plugin_lib.h
+@@ -54,6 +54,8 @@ struct rearmed_cbs {
+ 	void  (*pl_vout_flip)(const void *vram, int vram_offset, int bgr24,
+ 			      int x, int y, int w, int h, int dims_changed);
+ 	void  (*pl_vout_close)(void);
++	void  (*pl_vout_wide)(const unsigned int *xrgb, int w, int h, int stride,
++			      int y, int out_h);
+ 	void  (*cspace_blit)(void *dst, const void *src, int bytes);
+ 	void *(*mmap)(unsigned int size);
+ 	void  (*munmap)(void *ptr, unsigned int size);
+diff --git a/plugins/gpulib/gpu.c b/plugins/gpulib/gpu.c
+index 04ffbf6..89da6bc 100644
+--- a/plugins/gpulib/gpu.c
++++ b/plugins/gpulib/gpu.c
+@@ -14,6 +14,7 @@
+ 
+ #include "gpu.h"
+ #include "gpu_timing.h"
++#include "wide.h"
+ #include "gpu_async.h"
+ #include "../../libpcsxcore/gpu.h" // meh
+ #include "../../frontend/plugin_lib.h"
+@@ -365,6 +366,9 @@ void GPUwriteStatus(uint32_t data)
+           gpu_async_notify_screen_change(&gpu);
+         else
+           renderer_notify_screen_change(&gpu.screen);
++        if (gpu.cmd_len > 0)
++          flush_cmd_buffer(&gpu);
++        wide_flip(&gpu);
+         if (gpu.frameskip.set) {
+           decide_frameskip_allow(&gpu);
+           if (gpu.frameskip.last_flip_frame != *gpu.state.frame_count) {
+@@ -564,6 +568,8 @@ static void finish_vram_transfer(struct psx_gpu *gpu, int is_read, int is_async)
+     if (!is_async)
+       renderer_update_caches(gpu->dma_start.x, gpu->dma_start.y,
+                              gpu->dma_start.w, gpu->dma_start.h, 0);
++    wide_written(gpu, gpu->dma_start.x, gpu->dma_start.y,
++                 gpu->dma_start.w, gpu->dma_start.h);
+   }
+   if (gpu->gpu_state_change)
+     gpu->gpu_state_change(PGS_VRAM_TRANSFER_END, 0);
+@@ -800,6 +806,11 @@ static noinline int do_cmd_buffer(struct psx_gpu *gpu, uint32_t *data, int count
+       *cycles_sum += *cycles_last;
+       *cycles_last = 0;
+       do_vram_copy(gpu->vram, gpu->ex_regs, data + pos, cycles_last);
++      if (wide_scale)
++        wide_written(gpu, LE32TOH(data[pos + 2]) & 0x3ff,
++          LE32TOH(data[pos + 2]) >> 16 & 0x1ff,
++          ((LE32TOH(data[pos + 3]) - 1) & 0x3ff) + 1,
++          ((LE32TOH(data[pos + 3] ) >> 16) - 1 & 0x1ff) + 1);
+       vram_dirty = 1;
+       pos += 4;
+       continue;
+@@ -824,8 +835,11 @@ static noinline int do_cmd_buffer(struct psx_gpu *gpu, uint32_t *data, int count
+       vram_dirty = 1;
+     }
+     else {
++      int start = pos;
++      wide_before(gpu);
+       pos += renderer_do_cmd_list(data + pos, count - pos, gpu->ex_regs,
+                cycles_sum, cycles_last, &cmd);
++      wide_commands(gpu, data + start, pos - start);
+       vram_dirty = 1;
+     }
+ 
+@@ -1021,6 +1035,7 @@ long GPUfreeze(uint32_t type, GPUFreeze_t *freeze)
+       //memcpy(gpu.regs, freeze->ulControl, sizeof(gpu.regs));
+       memcpy(gpu.ex_regs, freeze->ulControl + 0xe0, sizeof(gpu.ex_regs));
+       gpu.status = freeze->ulStatus;
++      wide_written(&gpu, 0, 0, 1024, 512);
+       gpu.cmd_len = 0;
+       for (i = 8; i > 1; i--)
+         GPUwriteStatus((i << 24) | freeze->ulControl[i]);
+@@ -1039,6 +1054,8 @@ void GPUupdateLace(void)
+ 
+   if (gpu.cmd_len > 0)
+     flush_cmd_buffer(&gpu);
++  if (wide_refresh(&gpu))
++    gpu.state.fb_dirty = 1;
+ 
+ #ifndef RAW_FB_DISPLAY
+   if (gpu.status & PSX_GPU_STATUS_BLANKING) {
+diff --git a/plugins/gpulib/vout_pl.c b/plugins/gpulib/vout_pl.c
+index 1baf943..6388819 100644
+--- a/plugins/gpulib/vout_pl.c
++++ b/plugins/gpulib/vout_pl.c
+@@ -11,6 +11,7 @@
+ 
+ #include <string.h>
+ #include "gpu.h"
++#include "wide.h"
+ #include "../../frontend/plugin_lib.h"
+ 
+ static const struct rearmed_cbs *cbs;
+@@ -89,6 +90,20 @@ int vout_update(void)
+   if (w <= 0 || h <= 0)
+     return 0;
+ 
++  if (cbs->pl_vout_wide) {
++    static int was_wide;
++    struct wide_picture pic;
++    if (wide_get(&gpu, &pic)) {
++      was_wide = 1;
++      cbs->pl_vout_wide(pic.pixels, pic.w, pic.h, pic.stride, y * wide_scale,
++        gpu.screen.vres * wide_scale);
++      return 1;
++    }
++    if (was_wide) {
++      was_wide = 0;
++      check_mode_change(1);
++    }
++  }
+   check_mode_change(0);
+   if (gpu.state.enhancement_active) {
+     if (!gpu.state.enhancement_was_active)
+diff --git a/plugins/gpulib/wide.c b/plugins/gpulib/wide.c
+new file mode 100644
+index 0000000..17b0f3b
+--- /dev/null
++++ b/plugins/gpulib/wide.c
+@@ -0,0 +1,1168 @@
++/*
++ * A second, wider picture of the frame buffer, for 16:9 screens.
++ *
++ * The normal renderer keeps drawing into VRAM, so the game never notices anything.
++ * Every command is then drawn a second time here, on a canvas that has the same
++ * rows as VRAM but more room to the left and right of the game's 320 columns, and
++ * optionally more pixels per PSX pixel. Nothing is stretched: whatever the game
++ * draws outside its own screen simply becomes visible.
++ *
++ * Textures are read from the real VRAM.
++ *
++ * This work is licensed under the terms of the GNU GPL, version 2 or later.
++ * See the COPYING file in the top-level directory.
++ */
++
++#include <stddef.h>
++#include <stdlib.h>
++#include <string.h>
++#include "wide.h"
++
++#define ROWS 512
++#define ROWS_ALL (ROWS + 256)     /* below VRAM's rows: the picture in between */
++#define attr_always_inline inline __attribute__((always_inline))
++#define MASKED 0xff000000u /* the PSX mask bit */
++#define MIN2(a, b) ((a) < (b) ? (a) : (b))
++#define MAX2(a, b) ((a) > (b) ? (a) : (b))
++
++int wide_scale;
++uint32_t *wide_log;
++int wide_log_len, wide_log_max;
++
++static uint32_t *canvas;      /* WIDE_W * scale x ROWS_ALL * scale */
++static int down;              /* how far below its own place to draw, in rows */
++static const uint16_t *vram;
++static uint32_t regs[8];      /* E1..E6 as they are at the current command */
++
++/* the state of the current command, unpacked */
++static struct {
++  int x0, y0, x1, y1;         /* clip, in canvas pixels, x1 and y1 not included */
++  int visible;                /* drawing into the frame buffer? */
++  int ofs_x, ofs_y;
++  int page_x, page_y, depth, blend;
++  int and_u, or_u, and_v, or_v;
++  uint32_t set_mask;
++  int check_mask;
++  const uint16_t *clut;
++} st;
++
++struct vertex { int x, y, u, v, r, g, b; };
++
++static inline int sext11(uint32_t v) { return (int)(v << 21) >> 21; }
++static inline uint32_t rd(const uint32_t *p) { return LE32TOH(*p); }
++
++static void unpack_regs(void)
++{
++  int s = wide_scale;
++  int x0 = regs[3] & 0x3ff, y0 = (regs[3] >> 10) & 0x1ff;
++  int x1 = regs[4] & 0x3ff, y1 = (regs[4] >> 10) & 0x1ff;
++  uint32_t t = regs[1], w = regs[2];
++
++  /* A clip as wide as the screen gets the sides too, a narrower one (a window in
++   * the picture) stays as it is. */
++  st.visible = x0 < WIDE_GAME_W && x1 >= x0 && y1 >= y0;
++  st.x0 = x0 == 0 && x1 >= WIDE_GAME_W - 1 ? 0 : (x0 + WIDE_SIDE) * s;
++  st.x1 = x0 == 0 && x1 >= WIDE_GAME_W - 1 ? WIDE_W * s
++    : (MIN2(x1, WIDE_GAME_W - 1) + 1 + WIDE_SIDE) * s;
++  st.y0 = (y0 + down) * s;
++  st.y1 = (y1 + 1 + down) * s;
++  st.ofs_x = sext11(regs[5]);
++  st.ofs_y = sext11(regs[5] >> 11);
++  st.page_x = (t & 0xf) * 64;
++  st.page_y = (t >> 4 & 1) * 256;
++  st.blend = t >> 5 & 3;
++  st.depth = t >> 7 & 3;
++  st.and_u = ~((w & 0x1f) * 8);
++  st.and_v = ~((w >> 5 & 0x1f) * 8);
++  st.or_u = (w >> 10 & 0x1f) * 8 & ~st.and_u;
++  st.or_v = (w >> 15 & 0x1f) * 8 & ~st.and_v;
++  st.set_mask = regs[6] & 1 ? MASKED : 0;
++  st.check_mask = regs[6] >> 1 & 1;
++}
++
++static inline void set_clut(uint32_t uvclut)
++{
++  st.clut = vram + (uvclut >> 22 & 0x1ff) * 1024 + (uvclut >> 16 & 0x3f) * 16;
++}
++
++static inline uint16_t texel(int u, int v)
++{
++  const uint16_t *row;
++  int c;
++  u = (u & 0xff & st.and_u) | st.or_u;
++  v = (v & 0xff & st.and_v) | st.or_v;
++  row = vram + ((st.page_y + v) & 511) * 1024;
++  switch (st.depth) {
++  case 0:
++    c = LE16TOH(row[(st.page_x + (u >> 2)) & 1023]) >> (u & 3) * 4 & 0xf;
++    return LE16TOH(st.clut[c]);
++  case 1:
++    c = LE16TOH(row[(st.page_x + (u >> 1)) & 1023]) >> (u & 1) * 8 & 0xff;
++    return LE16TOH(st.clut[c]);
++  default:
++    return LE16TOH(row[(st.page_x + u) & 1023]);
++  }
++}
++
++static inline int clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : v; }
++
++static inline uint32_t mix(uint32_t back, int r, int g, int b)
++{
++  int br = back >> 16 & 0xff, bg = back >> 8 & 0xff, bb = back & 0xff;
++  switch (st.blend) {
++  case 0: r = (br + r) >> 1; g = (bg + g) >> 1; b = (bb + b) >> 1; break;
++  case 1: r += br; g += bg; b += bb; break;
++  case 2: r = br - r; g = bg - g; b = bb - b; break;
++  case 3: r = br + r / 4; g = bg + g / 4; b = bb + b / 4; break;
++  }
++  return clamp8(r) << 16 | clamp8(g) << 8 | clamp8(b);
++}
++
++static attr_always_inline void put(uint32_t *d, int u, int v, int r, int g, int b,
++  int tex, int raw, int semi)
++{
++  uint32_t mask = st.set_mask;
++  if (st.check_mask && (*d & MASKED))
++    return;
++  if (tex) {
++    uint16_t t = texel(u, v);
++    int tr, tg, tb;
++    if (t == 0)
++      return;
++    tr = t & 0x1f; tg = t >> 5 & 0x1f; tb = t >> 10 & 0x1f;
++    tr = tr << 3 | tr >> 2; tg = tg << 3 | tg >> 2; tb = tb << 3 | tb >> 2;
++    if (raw) { r = tr; g = tg; b = tb; }
++    else {
++      r = MIN2(tr * r >> 7, 255); g = MIN2(tg * g >> 7, 255); b = MIN2(tb * b >> 7, 255);
++    }
++    if (t & 0x8000)
++      mask = MASKED;
++    else
++      semi = 0;
++  }
++  *d = (semi ? mix(*d, r, g, b) : (uint32_t)(r << 16 | g << 8 | b)) | mask;
++}
++
++/* --- Finer textures ----------------------------------------------------- */
++
++/* With wide_smooth every texture is first redrawn four times as large with the xBR
++ * rules (after Hyllian), which follow the edges in pixel art. The result is kept
++ * until the video memory it came from changes. */
++
++#define HD 4
++#define HD_SLOTS 8192               /* a power of two */
++#define HD_BYTES (96 << 20)
++#define HD_PER_FRAME 60000          /* texels; what is left comes in later frames */
++
++struct hd {
++  uint32_t key[4];
++  uint32_t gen, hash;
++  int used;                         /* frame number */
++  int w, h;
++  uint32_t *px;                     /* alpha << 25 | mask bit << 24 | rgb */
++};
++
++int wide_smooth;
++static struct hd hd[HD_SLOTS];
++static uint32_t gens[16][64];       /* counts the changes to 16 x 32 blocks of VRAM */
++static int hd_bytes, hd_budget, hd_frame;
++
++static void touched(int x, int y, int w, int h)
++{
++  int i, j;
++  for (j = y >> 5; j <= (y + h - 1) >> 5; j++)
++    for (i = x >> 4; i <= (x + w - 1) >> 4; i++)
++      gens[j & 15][i & 63]++;
++}
++
++static uint32_t gen_of(int x, int y, int w, int h)
++{
++  uint32_t sum = 0;
++  int i, j;
++  for (j = y >> 5; j <= (y + h - 1) >> 5; j++)
++    for (i = x >> 4; i <= (x + w - 1) >> 4; i++)
++      sum += gens[j & 15][i & 63];
++  return sum;
++}
++
++/* drawing into a texture: anything in the clip area can have changed */
++static void drawn_elsewhere(void)
++{
++  int x0 = regs[3] & 0x3ff, y0 = (regs[3] >> 10) & 0x1ff;
++  int x1 = regs[4] & 0x3ff, y1 = (regs[4] >> 10) & 0x1ff;
++  if (wide_smooth && x1 >= x0 && y1 >= y0)
++    touched(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
++}
++
++static void hd_free(struct hd *e)
++{
++  if (e->px)
++    hd_bytes -= e->w * e->h * HD * HD * 4;
++  free(e->px);
++  memset(e, 0, sizeof(*e));
++}
++
++static inline uint32_t hd_color(uint16_t t)
++{
++  int r = t & 0x1f, g = t >> 5 & 0x1f, b = t >> 10 & 0x1f;
++  if (t == 0)
++    return 0;
++  return 0xfe000000u | (uint32_t)(t >> 15) << 24 | (r << 3 | r >> 2) << 16
++    | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2);
++}
++
++/* how different two colours look */
++static inline int df(uint32_t a, uint32_t b)
++{
++  int r, g, bl, y, u, v;
++  if (a == b) return 0;
++  if (!a || !b) return 600;
++  r = (int)(a >> 16 & 0xff) - (int)(b >> 16 & 0xff);
++  g = (int)(a >> 8 & 0xff) - (int)(b >> 8 & 0xff);
++  bl = (int)(a & 0xff) - (int)(b & 0xff);
++  y = 77 * r + 150 * g + 29 * bl; u = -43 * r - 85 * g + 128 * bl; v = 128 * r - 107 * g - 21 * bl;
++  return (abs(y) + abs(u) + abs(v)) >> 8;
++}
++#define EQ(a, b) (df(a, b) < 155)
++
++/* n of 256 parts of b in a */
++static inline uint32_t hd_blend(uint32_t a, uint32_t b, int n)
++{
++  uint32_t al = ((a >> 25) * (256 - n) + (b >> 25) * n) >> 8, rb, g;
++  if (!a) return (b & 0x1ffffff) | al << 25;
++  if (!b) return (a & 0x1ffffff) | al << 25;
++  rb = (((a & 0xff00ff) * (256 - n) + (b & 0xff00ff) * n) >> 8) & 0xff00ff;
++  g = (((a & 0xff00) * (256 - n) + (b & 0xff00) * n) >> 8) & 0xff00;
++  return al << 25 | (a & 0x1000000) | rb | g;
++}
++
++/* One texel at p (rows of `stride`) to 4 x 4 at out. */
++static void xbr(const uint32_t *p, int stride, uint32_t *out, int out_stride)
++{
++  uint32_t e = p[0];
++  int k, i;
++  if (p[1] == e && p[-1] == e && p[stride] == e && p[-stride] == e) {
++    for (i = 0; i < 16; i++)
++      out[i / 4 * out_stride + i % 4] = e;
++    return;
++  }
++  for (i = 0; i < 16; i++)
++    out[i / 4 * out_stride + i % 4] = e;
++  /* the lower right corner, then the picture turned by a quarter, three times */
++  for (k = 0; k < 4; k++) {
++    static const int cs[4] = { 1, 0, -1, 0 }, sn[4] = { 0, 1, 0, -1 };
++    #define AT(x, y) p[(x) * cs[k] - (y) * sn[k] + ((x) * sn[k] + (y) * cs[k]) * stride]
++    uint32_t f = AT(1, 0), h = AT(0, 1), ii, c, g, d, b, f4, i4, h5, i5, px;
++    uint32_t *n[16];
++    int de, di, x, y;
++    if (e == f || e == h)
++      continue;
++    ii = AT(1, 1); c = AT(1, -1); g = AT(-1, 1); d = AT(-1, 0); b = AT(0, -1);
++    f4 = AT(2, 0); i4 = AT(2, 1); h5 = AT(0, 2); i5 = AT(1, 2);
++    #undef AT
++    de = df(e, c) + df(e, g) + df(ii, h5) + df(ii, f4) + 4 * df(h, f);
++    di = df(h, d) + df(h, i5) + df(f, i4) + df(f, b) + 4 * df(e, ii);
++    if (de > di)
++      continue;
++    px = df(e, f) <= df(e, h) ? f : h;
++    for (y = 0; y < 4; y++)
++      for (x = 0; x < 4; x++) {
++        int cx = 2 * x - 3, cy = 2 * y - 3;
++        int rx = (cx * cs[k] - cy * sn[k] + 3) / 2, ry = (cx * sn[k] + cy * cs[k] + 3) / 2;
++        n[y * 4 + x] = &out[ry * out_stride + rx];
++      }
++    #define N(i, part) (*n[i] = (part) == 256 ? px : hd_blend(*n[i], px, part))
++    if (de < di && ((!EQ(f, b) && !EQ(h, d)) || (EQ(e, ii) && !EQ(f, i4) && !EQ(h, i5))
++        || EQ(e, g) || EQ(e, c))) {
++      int ke = df(f, g), ki = df(h, c);
++      int left = 2 * ke <= ki && e != g && d != g, up = ke >= 2 * ki && e != c && b != c;
++      if (left && up) {
++        N(15, 256); N(14, 256); N(11, 256);
++        N(13, 192); N(7, 192); N(12, 64); N(10, 64); N(3, 64);
++      } else if (left) {
++        N(15, 256); N(14, 256); N(11, 192); N(13, 192); N(10, 64); N(12, 64);
++      } else if (up) {
++        N(15, 256); N(11, 256); N(14, 192); N(7, 192); N(10, 64); N(3, 64);
++      } else {
++        N(15, 256); N(11, 128); N(14, 128);
++      }
++    } else
++      N(15, 128);
++    #undef N
++  }
++}
++
++/* The finer texture for the texels from (u0, v0) to (u1, v1), both included, or
++ * NULL if there is none (yet). */
++static const struct hd *hd_get(int u0, int v0, int u1, int v1)
++{
++  static uint32_t src[(256 + 4) * (256 + 4)];
++  int w = u1 - u0 + 1, h = v1 - v0 + 1, stride = w + 4, x, y, i, slot;
++  int window = st.and_u != ~0 || st.and_v != ~0;
++  uint32_t key[4], gen, hash = 2166136261u;
++  struct hd *e = NULL, *old = NULL;
++
++  key[0] = 1u << 31 | regs[1] % 512;
++  key[1] = regs[2] & 0xfffff;
++  key[2] = u0 | v0 << 8 | u1 << 16 | (uint32_t)v1 << 24;
++  key[3] = st.depth < 2 ? st.clut - vram : 0;
++  slot = ((key[0] * 31 + key[1]) * 31 + key[2] * 2654435761u + key[3] * 40503u) * 2654435761u >> 19;
++  for (i = 0; i < 8; i++) {
++    struct hd *t = &hd[(slot + i) & (HD_SLOTS - 1)];
++    if (!memcmp(t->key, key, sizeof(key))) { e = t; break; }
++    if (!old || t->used < old->used) old = t;
++  }
++  gen = window ? gen_of(st.page_x, st.page_y, 64 << MIN2(st.depth, 2), 256)
++    : gen_of(st.page_x + (u0 >> (2 - MIN2(st.depth, 2))), st.page_y + v0,
++      (u1 >> (2 - MIN2(st.depth, 2))) - (u0 >> (2 - MIN2(st.depth, 2))) + 1, h);
++  if (st.depth < 2)
++    gen += gen_of((st.clut - vram) & 1023, (st.clut - vram) >> 10, st.depth ? 256 : 16, 1);
++  if (e && e->gen == gen) { e->used = hd_frame; return e->px ? e : NULL; }
++  if (hd_budget <= 0)
++    return NULL;
++
++  for (y = -2; y < h + 2; y++)
++    for (x = -2; x < w + 2; x++) {
++      uint32_t c = hd_color(texel(u0 + MAX2(0, MIN2(x, w - 1)), v0 + MAX2(0, MIN2(y, h - 1))));
++      src[(y + 2) * stride + x + 2] = c;
++      hash = (hash ^ c) * 16777619u;
++    }
++  if (e && e->hash == hash && e->px) { e->gen = gen; e->used = hd_frame; hd_budget -= w * h / 8; return e; }
++  if (!e) e = old;
++  hd_free(e);
++  if (hd_bytes > HD_BYTES)
++    for (i = 0; i < HD_SLOTS; i++)
++      if (hd[i].px && hd[i].used < hd_frame - 120)
++        hd_free(&hd[i]);
++  if (hd_bytes > HD_BYTES || !(e->px = malloc(w * h * HD * HD * 4)))
++    return NULL;
++  hd_bytes += w * h * HD * HD * 4;
++  hd_budget -= w * h;
++  memcpy(e->key, key, sizeof(key));
++  e->gen = gen; e->hash = hash; e->used = hd_frame; e->w = w; e->h = h;
++  for (y = 0; y < h; y++)
++    for (x = 0; x < w; x++)
++      xbr(src + (y + 2) * stride + x + 2, stride, e->px + (y * w * HD + x) * HD, w * HD);
++  return e;
++}
++
++/* u and v in 16.16, from the corner of the texture */
++static attr_always_inline void put_hd(uint32_t *d, const struct hd *e, int64_t u, int64_t v,
++  int r, int g, int b, int raw, int semi)
++{
++  int x = u >> 14, y = v >> 14, a;
++  uint32_t t, c, mask = st.set_mask;
++  if (st.check_mask && (*d & MASKED))
++    return;
++  x = MAX2(0, MIN2(x, e->w * HD - 1));
++  y = MAX2(0, MIN2(y, e->h * HD - 1));
++  t = e->px[y * e->w * HD + x];
++  a = t >> 25;
++  if (a < 8)
++    return;
++  if (raw) { r = t >> 16 & 0xff; g = t >> 8 & 0xff; b = t & 0xff; }
++  else {
++    r = MIN2((int)(t >> 16 & 0xff) * r >> 7, 255);
++    g = MIN2((int)(t >> 8 & 0xff) * g >> 7, 255);
++    b = MIN2((int)(t & 0xff) * b >> 7, 255);
++  }
++  if (t & 0x1000000) mask = MASKED;
++  else semi = 0;
++  c = semi ? mix(*d, r, g, b) : (uint32_t)(r << 16 | g << 8 | b);
++  if (a < 120) {
++    uint32_t o = *d;
++    c = ((((c & 0xff00ff) * a + (o & 0xff00ff) * (127 - a)) >> 7) & 0xff00ff)
++      | ((((c & 0xff00) * a + (o & 0xff00) * (127 - a)) >> 7) & 0xff00);
++  }
++  *d = c | mask;
++}
++
++static void wide_frame(void)
++{
++  hd_frame++;
++  hd_budget = HD_PER_FRAME;
++}
++
++static void hd_clear(void)
++{
++  int i;
++  for (i = 0; i < HD_SLOTS; i++)
++    hd_free(&hd[i]);
++}
++
++void wide_set_smooth(int on)
++{
++  if (wide_smooth && !on)
++    hd_clear();
++  wide_smooth = on;
++}
++
++void wide_set(int scale)
++{
++  if (scale == wide_scale)
++    return;
++  hd_clear();
++  free(canvas);
++  canvas = NULL;
++  wide_scale = 0;
++  if (scale < 1 || scale > WIDE_MAX_SCALE)
++    return;
++  canvas = calloc(WIDE_W * scale * ROWS_ALL * scale, sizeof(*canvas));
++  if (canvas)
++    wide_scale = scale;
++}
++
++/* --- Polygons ----------------------------------------------------------- */
++
++#define FP 16
++
++/* Corners are in canvas pixels. */
++static attr_always_inline void triangle(const struct vertex *a, const struct vertex *b,
++  const struct vertex *c, int tex, int gour, int raw, int semi,
++  const struct hd *fine, int u0, int v0)
++{
++  const int s = wide_scale, stride = WIDE_W * s;
++  const struct vertex *t;
++  int64_t area;
++  int min_x, max_x, min_y, max_y, x, y, i;
++  /* attribute = base + dx * x + dy * y, in 16.16 */
++  int64_t dx[5], dy[5], base[5];
++
++  min_x = MIN2(a->x, MIN2(b->x, c->x)); max_x = MAX2(a->x, MAX2(b->x, c->x));
++  min_y = MIN2(a->y, MIN2(b->y, c->y)); max_y = MAX2(a->y, MAX2(b->y, c->y));
++  if (max_x - min_x >= 1024 * s || max_y - min_y >= 512 * s)
++    return; /* the PSX does not draw these */
++  area = (int64_t)(b->x - a->x) * (c->y - a->y) - (int64_t)(c->x - a->x) * (b->y - a->y);
++  if (area == 0)
++    return;
++  if (area < 0) { t = b; b = c; c = t; area = -area; }
++
++  for (i = 0; i < 5; i++) {
++    static const int at[5] = {
++      offsetof(struct vertex, u), offsetof(struct vertex, v),
++      offsetof(struct vertex, r), offsetof(struct vertex, g), offsetof(struct vertex, b) };
++    #define ATTR(p) (*(const int *)((const char *)(p) + at[i]))
++    int64_t d1 = ATTR(b) - ATTR(a), d2 = ATTR(c) - ATTR(a);
++    #undef ATTR
++    dx[i] = ((d1 * (c->y - a->y) - d2 * (b->y - a->y)) << FP) / area;
++    dy[i] = ((d2 * (b->x - a->x) - d1 * (c->x - a->x)) << FP) / area;
++    base[i] = ((int64_t)*(const int *)((const char *)a + at[i]) << FP)
++      - dx[i] * a->x - dy[i] * a->y + 64 * s;
++  }
++  if (fine)
++    /* The PSX takes the texel at the middle of a pixel; go to the middle of ours. */
++    for (i = 0; i < 2; i++)
++      base[i] += (dx[i] + dy[i]) * (1 - s) / 2 + (1 << FP) / 2 - ((int64_t)(i ? v0 : u0) << FP);
++
++  y = MAX2(min_y, st.y0);
++  for (; y < MIN2(max_y, st.y1); y++) {
++    /* The span of this row, from the three edges: x is inside if it is not left
++     * of a left edge and strictly left of a right edge. */
++    const struct vertex *e[4] = { a, b, c, a };
++    int64_t left = min_x, right = max_x, at[5];
++    uint32_t *d;
++    for (i = 0; i < 3; i++) {
++      int64_t ex = e[i + 1]->x - e[i]->x, ey = e[i + 1]->y - e[i]->y, n, q;
++      if (ey == 0) {
++        /* a horizontal edge: rows at a top edge are in, at a bottom edge not */
++        continue;
++      }
++      n = ex * (y - (int64_t)e[i]->y) + (int64_t)e[i]->x * ey;
++      if (ey < 0) { n = -n; ey = -ey; q = 1; } else q = 0;
++      /* ceil(n / ey) */
++      n = n >= 0 ? (n + ey - 1) / ey : -(-n / ey);
++      if (q) { if (n > left) left = n; }   /* going up: the left side */
++      else if (n < right) right = n;       /* going down: the right side */
++    }
++    if (left < st.x0) left = st.x0;
++    if (right > st.x1) right = st.x1;
++    if (left >= right)
++      continue;
++    for (i = 0; i < 5; i++)
++      at[i] = base[i] + dx[i] * left + dy[i] * y;
++    d = canvas + (int64_t)y * stride + left;
++    for (x = left; x < right; x++, d++) {
++      int cr = gour ? clamp8(at[2] >> FP) : a->r, cg = gour ? clamp8(at[3] >> FP) : a->g;
++      int cb = gour ? clamp8(at[4] >> FP) : a->b;
++      if (tex == 2)
++        put_hd(d, fine, at[0], at[1], cr, cg, cb, raw, semi);
++      else
++        put(d, (int)(at[0] >> FP), (int)(at[1] >> FP), cr, cg, cb, tex, raw, semi);
++      if (tex) { at[0] += dx[0]; at[1] += dx[1]; }
++      if (gour) { at[2] += dx[2]; at[3] += dx[3]; at[4] += dx[4]; }
++    }
++  }
++}
++
++static void draw_triangle(const struct vertex *a, const struct vertex *b,
++  const struct vertex *c, int cmd, const struct hd *f, int u0, int v0)
++{
++  int tex = cmd >> 2 & 1, gour = cmd >> 4 & 1, raw = cmd & 1, semi = cmd >> 1 & 1;
++  if (tex && f) {
++    if (raw)       triangle(a, b, c, 2, 0, 1, semi, f, u0, v0);
++    else if (gour) triangle(a, b, c, 2, 1, 0, semi, f, u0, v0);
++    else           triangle(a, b, c, 2, 0, 0, semi, f, u0, v0);
++  }
++  else if (tex) {
++    if (raw)       triangle(a, b, c, 1, 0, 1, semi, NULL, 0, 0);
++    else if (gour) triangle(a, b, c, 1, 1, 0, semi, NULL, 0, 0);
++    else           triangle(a, b, c, 1, 0, 0, semi, NULL, 0, 0);
++  }
++  else if (gour)   triangle(a, b, c, 0, 1, 0, semi, NULL, 0, 0);
++  else             triangle(a, b, c, 0, 0, 0, semi, NULL, 0, 0);
++}
++
++static void set_page(uint32_t uvpage)
++{
++  regs[1] = (regs[1] & ~0x1ff) | (uvpage >> 16 & 0x1ff);
++}
++
++/* --- What was drawn ----------------------------------------------------- */
++
++/* Everything drawn into the two frame buffers is remembered until the next picture,
++ * see "The picture in between". */
++struct prim {
++  uint8_t kind, cmd, n, axis;       /* kind: 1 polygon, 2 line, 3 box, 0 fill */
++  uint32_t regs[7];
++  int clut;
++  struct vertex v[4];               /* in PSX pixels, x from the left of the canvas */
++  int w, h;
++  int next, taken;
++};
++
++#define PRIMS 6000
++struct list { int n, plain; struct prim p[PRIMS]; };
++static struct list lists[3], *drawn[2] = { &lists[0], &lists[1] }, *before = &lists[2];
++int wide_between;                   /* draw pictures in between? */
++
++static void remember(const struct prim *p)
++{
++  struct list *l = drawn[(regs[3] >> 10 & 0x1ff) >= 256];
++  if (!wide_between || wide_scale < 2)
++    return;
++  if (l->n >= PRIMS) { l->plain = 1; return; }
++  l->p[l->n] = *p;
++  memcpy(l->p[l->n].regs, regs, sizeof(p->regs));
++  l->p[l->n].clut = st.clut ? st.clut - vram : 0;
++  l->n++;
++}
++
++/* v: the corners in canvas pixels */
++static void draw_polygon(const struct prim *p, const struct vertex *v)
++{
++  const struct hd *fine = NULL;
++  int u0 = 0, v0 = 0, i;
++
++  if (wide_smooth && wide_scale > 1 && p->cmd & 4) {
++    int u1 = u0 = v[0].u, v1 = v0 = v[0].v;
++    for (i = 1; i < p->n; i++) {
++      u0 = MIN2(u0, v[i].u); u1 = MAX2(u1, v[i].u);
++      v0 = MIN2(v0, v[i].v); v1 = MAX2(v1, v[i].v);
++    }
++    /* Textures are multiples of 8: from 0 to 64 means without the last one. */
++    if (u1 > u0 && (u1 - u0) % 8 == 0) u1--;
++    if (v1 > v0 && (v1 - v0) % 8 == 0) v1--;
++    fine = hd_get(u0, v0, u1, v1);
++  }
++  draw_triangle(&v[0], &v[1], &v[2], p->cmd, fine, u0, v0);
++  if (p->n == 4)
++    draw_triangle(&v[1], &v[3], &v[2], p->cmd, fine, u0, v0);
++}
++
++static void polygon(int cmd, const uint32_t *p)
++{
++  int n = cmd & 8 ? 4 : 3, i;
++  uint32_t rgb = rd(p);
++  struct prim pr = { 1, cmd, n };
++  struct vertex *v = pr.v, c[4];
++
++  for (i = 0; i < n; i++) {
++    if (i == 0 || cmd & 0x10)
++      rgb = rd(p++);
++    v[i].r = rgb & 0xff; v[i].g = rgb >> 8 & 0xff; v[i].b = rgb >> 16 & 0xff;
++    v[i].x = sext11(rd(p)) + st.ofs_x + WIDE_SIDE;
++    v[i].y = sext11(rd(p) >> 16) + st.ofs_y;
++    p++;
++    if (cmd & 4) {
++      uint32_t uv = rd(p++);
++      v[i].u = uv & 0xff; v[i].v = uv >> 8 & 0xff;
++      if (i == 0) set_clut(uv);
++      if (i == 1) { set_page(uv); unpack_regs(); }
++    }
++  }
++  if (!st.visible) {
++    drawn_elsewhere();
++    return;
++  }
++  /* A plain box over the whole screen is a fade or a tint: it has to cover the
++   * sides as well. */
++  if (n == 4 && !(cmd & 4) && v[0].x == v[2].x && v[1].x == v[3].x
++      && MIN2(v[0].x, v[1].x) <= WIDE_SIDE
++      && MAX2(v[0].x, v[1].x) >= WIDE_SIDE + WIDE_GAME_W - 1)
++    for (i = 0; i < 4; i++)
++      v[i].x = v[i].x <= WIDE_SIDE ? MIN2(v[i].x, 0) : MAX2(v[i].x, WIDE_W);
++  pr.axis = n == 4 && v[0].x == v[2].x && v[1].x == v[3].x && v[0].y == v[1].y;
++  remember(&pr);
++  memcpy(c, v, sizeof(c));
++  for (i = 0; i < n; i++) { c[i].x *= wide_scale; c[i].y *= wide_scale; }
++  draw_polygon(&pr, c);
++}
++
++/* --- Boxes and lines ---------------------------------------------------- */
++
++/* x and y in canvas pixels, w and h in PSX pixels */
++static void box(int x, int y, int w, int h, int u, int v, uint32_t rgb, int cmd)
++{
++  const int s = wide_scale, stride = WIDE_W * s;
++  int tex = cmd >> 2 & 1, raw = cmd & 1, semi = cmd >> 1 & 1;
++  int x0 = MAX2(x, st.x0), x1 = MIN2(x + w * s, st.x1);
++  int y0 = MAX2(y, st.y0), y1 = MIN2(y + h * s, st.y1);
++  int r = rgb & 0xff, g = rgb >> 8 & 0xff, b = rgb >> 16 & 0xff, i, j;
++  const struct hd *fine = NULL;
++
++  if (tex && wide_smooth && s > 1 && w > 0 && h > 0 && u + w <= 256 && v + h <= 256
++      && x0 < x1 && y0 < y1)
++    fine = hd_get(u, v, u + w - 1, v + h - 1);
++  if (fine) {
++    for (j = y0; j < y1; j++) {
++      uint32_t *d = canvas + j * stride + x0;
++      int64_t fv = ((int64_t)(2 * (j - y) + 1) << FP) / (2 * s);
++      for (i = x0; i < x1; i++, d++)
++        put_hd(d, fine, ((int64_t)(2 * (i - x) + 1) << FP) / (2 * s), fv, r, g, b, raw, semi);
++    }
++    return;
++  }
++  for (j = y0; j < y1; j++) {
++    uint32_t *d = canvas + j * stride + x0;
++    int tv = v + (j - y) / s;
++    if (tex)
++      for (i = x0; i < x1; i++, d++)
++        put(d, u + (i - x) / s, tv, r, g, b, 1, raw, semi);
++    else
++      for (i = x0; i < x1; i++, d++)
++        put(d, 0, 0, r, g, b, 0, 0, semi);
++  }
++}
++
++static void sprite(int cmd, const uint32_t *p)
++{
++  uint32_t rgb = rd(p++), uv = 0, size;
++  struct prim pr = { 3, cmd, 1 };
++  int x = sext11(rd(p)) + st.ofs_x, y = sext11(rd(p) >> 16) + st.ofs_y, w, h;
++  p++;
++  if (cmd & 4) { uv = rd(p++); set_clut(uv); }
++  switch (cmd >> 3 & 3) {
++  case 0: size = rd(p); w = size & 0x3ff; h = size >> 16 & 0x1ff; break;
++  case 1: w = h = 1; break;
++  case 2: w = h = 8; break;
++  default: w = h = 16; break;
++  }
++  if (!st.visible) {
++    drawn_elsewhere();
++    return;
++  }
++  x += WIDE_SIDE;
++  if (!(cmd & 4) && x <= WIDE_SIDE && x + w >= WIDE_SIDE + WIDE_GAME_W) {
++    x = 0;
++    w = WIDE_W;
++  }
++  pr.w = w; pr.h = h;
++  pr.v[0].x = x; pr.v[0].y = y; pr.v[0].u = uv & 0xff; pr.v[0].v = uv >> 8 & 0xff;
++  pr.v[0].r = rgb & 0xff; pr.v[0].g = rgb >> 8 & 0xff; pr.v[0].b = rgb >> 16 & 0xff;
++  remember(&pr);
++  box(x * wide_scale, y * wide_scale, w, h, uv & 0xff, uv >> 8 & 0xff, rgb, cmd);
++}
++
++static void draw_line(const struct prim *p)
++{
++  const struct vertex *a = &p->v[0], *b = &p->v[1];
++  int dx = b->x - a->x, dy = b->y - a->y, n = MAX2(abs(dx), abs(dy)), i;
++
++  for (i = 0; i <= n; i++) {
++    int x = n ? a->x + (dx * i * 2 + (dx > 0 ? n : -n)) / (n * 2) : a->x;
++    int y = n ? a->y + (dy * i * 2 + (dy > 0 ? n : -n)) / (n * 2) : a->y;
++    int d = MAX2(n, 1);
++    uint32_t rgb = (a->r + (b->r - a->r) * i / d) | (a->g + (b->g - a->g) * i / d) << 8
++      | (a->b + (b->b - a->b) * i / d) << 16;
++    box(x * wide_scale, (y + down) * wide_scale, 1, 1, 0, 0, rgb, p->cmd);
++  }
++}
++
++static void line(uint32_t xy0, uint32_t rgb0, uint32_t xy1, uint32_t rgb1, int semi)
++{
++  struct prim pr = { 2, semi << 1, 2 };
++  uint32_t xy[2] = { xy0, xy1 }, rgb[2] = { rgb0, rgb1 };
++  int i;
++
++  for (i = 0; i < 2; i++) {
++    pr.v[i].x = sext11(xy[i]) + st.ofs_x + WIDE_SIDE;
++    pr.v[i].y = sext11(xy[i] >> 16) + st.ofs_y;
++    pr.v[i].r = rgb[i] & 0xff; pr.v[i].g = rgb[i] >> 8 & 0xff; pr.v[i].b = rgb[i] >> 16 & 0xff;
++  }
++  if (!st.visible || abs(pr.v[1].x - pr.v[0].x) >= 1024 || abs(pr.v[1].y - pr.v[0].y) >= 512)
++    return;
++  remember(&pr);
++  draw_line(&pr);
++}
++
++/* --- Whole areas -------------------------------------------------------- */
++
++static void draw_fill(const struct prim *p)
++{
++  const int s = wide_scale, x = p->v[0].x, y = p->v[0].y + down;
++  uint32_t c = p->v[0].r << 16 | p->v[0].g << 8 | p->v[0].b;
++  int x0 = x == 0 ? 0 : x + WIDE_SIDE, i, j;
++  int x1 = x + p->w >= WIDE_GAME_W ? WIDE_W : x + p->w + WIDE_SIDE;
++
++  for (j = y * s; j < MIN2(y + p->h, down ? ROWS_ALL : ROWS) * s; j++) {
++    uint32_t *d = canvas + j * WIDE_W * s;
++    for (i = x0 * s; i < x1 * s; i++)
++      d[i] = c;
++  }
++}
++
++static void fill(const uint32_t *p)
++{
++  struct prim pr = { 0, 2, 1 };
++  uint32_t rgb = rd(p), clip = regs[3];
++
++  pr.v[0].r = rgb & 0xff; pr.v[0].g = rgb >> 8 & 0xff; pr.v[0].b = rgb >> 16 & 0xff;
++  pr.v[0].x = rd(p + 1) & 0x3f0; pr.v[0].y = rd(p + 1) >> 16 & 0x1ff;
++  pr.w = ((rd(p + 2) & 0x3ff) + 15) & ~15; pr.h = rd(p + 2) >> 16 & 0x1ff;
++  if (pr.v[0].x >= WIDE_GAME_W) {
++    if (pr.w && pr.h) touched(pr.v[0].x, pr.v[0].y, pr.w, pr.h);
++    return;
++  }
++  regs[3] = pr.v[0].y << 10; /* a fill ignores the clip area; this picks the list */
++  remember(&pr);
++  regs[3] = clip;
++  draw_fill(&pr);
++}
++
++/* VRAM was changed directly: a picture was loaded or copied. */
++void wide_written(struct psx_gpu *gpu, int x, int y, int w, int h)
++{
++  const int s = wide_scale;
++  int i, j, x1 = MIN2(x + w, WIDE_GAME_W);
++
++  if (s && w > 0 && h > 0)
++    touched(x, y, w, h);
++  /* a picture that did not come from drawing (a pixel or two do not matter) */
++  if (x < WIDE_GAME_W && w * h > 16) {
++    if (y < 256) drawn[0]->plain = 1;
++    if (y + h > 256) drawn[1]->plain = 1;
++  }
++  if (!s || x >= WIDE_GAME_W || gpu->status & PSX_GPU_STATUS_RGB24)
++    return;
++  for (j = y * s; j < MIN2(y + h, ROWS) * s; j++) {
++    const uint16_t *src = gpu->vram + j / s * 1024;
++    uint32_t *d = canvas + j * WIDE_W * s;
++    for (i = (x + WIDE_SIDE) * s; i < (x1 + WIDE_SIDE) * s; i++) {
++      uint16_t t = LE16TOH(src[i / s - WIDE_SIDE]);
++      int r = t & 0x1f, g = t >> 5 & 0x1f, b = t >> 10 & 0x1f;
++      d[i] = (r << 3 | r >> 2) << 16 | (g << 3 | g >> 2) << 8 | (b << 3 | b >> 2)
++        | (t & 0x8000 ? MASKED : 0);
++    }
++    /* A picture as wide as the screen has nothing beside it. */
++    if (x == 0 && x1 == WIDE_GAME_W) {
++      memset(d, 0, WIDE_SIDE * s * 4);
++      memset(d + (WIDE_SIDE + WIDE_GAME_W) * s, 0, WIDE_SIDE * s * 4);
++    }
++  }
++}
++
++/* --- The picture in between --------------------------------------------- */
++
++/* Many games show a new picture only every second or third refresh. When one is
++ * shown, it is compared with the one before: shapes with the same texture belong
++ * together. They are drawn once more on their way from one place to the other, and
++ * that is shown first. The game itself is not involved, so its speed stays right;
++ * what you see is one refresh (1/60 s) later. */
++
++#define FAR 40                      /* PSX pixels; more is not the same thing */
++#define HASH 1024
++
++int wide_stat[4];                   /* for testing: made, matched, all, refused */
++static int shown, since, steps, step, between_on;
++
++static uint32_t kind_of(const struct prim *p)
++{
++  uint32_t h = p->kind << 8 | (p->cmd & 0xfd);
++  int i;
++  if (p->kind == 3) h = h * 31 + (p->w << 10 | p->h);
++  if (p->cmd & 4 && p->kind != 0) {
++    h = (h * 31 + p->clut) * 31 + (p->regs[1] & 0x19f);
++    h = h * 31 + p->regs[2];
++    for (i = 0; i < p->n; i++)
++      h = h * 31 + (p->v[i].u << 8 | p->v[i].v);
++  }
++  h *= 2654435761u;
++  return h ^ h >> 15;
++}
++
++static int buf_of(const struct prim *p) { return p->kind == 0 ? p->v[0].y >= 256
++  : (p->regs[3] >> 10 & 0x1ff) >= 256; }
++
++/* the largest distance of a corner from where it is expected */
++static int apart(const struct prim *a, const struct prim *b, int gx, int gy, int dy)
++{
++  int i, m = 0;
++  for (i = 0; i < a->n; i++) {
++    int x = abs(a->v[i].x - b->v[i].x - gx), y = abs(a->v[i].y - b->v[i].y - dy - gy);
++    m = MAX2(m, MAX2(x, y));
++  }
++  return m;
++}
++
++static int cmp_int(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
++
++/* partner[i]: the shape of `was` that is shape i of `is`, or -1 */
++static int partner[PRIMS];
++
++static int pair_up(struct list *is, struct list *was)
++{
++  static int head[HASH], mx[PRIMS], my[PRIMS];
++  int i, k, n = 0, gx = 0, gy = 0, dy, all = 0, found = 0, pass;
++
++  if (!is->n || !was->n)
++    return 0;
++  dy = (buf_of(&is->p[0]) - buf_of(&was->p[0])) * 256;
++  memset(head, -1, sizeof(head));
++  for (i = was->n - 1; i >= 0; i--) {
++    uint32_t h = kind_of(&was->p[i]);
++    was->p[i].taken = 0;
++    was->p[i].regs[0] = h;
++    was->p[i].next = head[h % HASH]; head[h % HASH] = i;
++  }
++  /* how the whole scene moved: the median of the shapes that exist only once */
++  for (i = 0; i < is->n; i++) {
++    struct prim *p = &is->p[i];
++    int one = -1;
++    p->regs[0] = kind_of(p);
++    partner[i] = -1;
++    if (p->kind != 1 || p->axis || !(p->cmd & 4))
++      continue;
++    for (k = head[p->regs[0] % HASH]; k >= 0; k = was->p[k].next)
++      if (was->p[k].regs[0] == p->regs[0]) { if (one >= 0) break; one = k; }
++    if (k < 0 && one >= 0 && apart(p, &was->p[one], 0, 0, dy) <= 2 * FAR) {
++      mx[n] = p->v[0].x - was->p[one].v[0].x;
++      my[n++] = p->v[0].y - was->p[one].v[0].y - dy;
++    }
++  }
++  if (n) {
++    qsort(mx, n, sizeof(*mx), cmp_int); qsort(my, n, sizeof(*my), cmp_int);
++    gx = mx[n / 2]; gy = my[n / 2];
++  }
++  /* First what did not move or moved with the scene, then the rest. */
++  for (pass = 0; pass < 2; pass++)
++    for (i = 0; i < is->n; i++) {
++      struct prim *p = &is->p[i];
++      int best = -1, dist = pass ? FAR : 3, tries = 0;
++      if (partner[i] >= 0 || p->kind == 0 || p->kind == 2)
++        continue;
++      for (k = head[p->regs[0] % HASH]; k >= 0 && tries < 200; k = was->p[k].next) {
++        struct prim *o = &was->p[k];
++        int d;
++        if (o->taken || o->regs[0] != p->regs[0])
++          continue;
++        tries++;
++        d = p->kind == 3 || p->axis ? MIN2(apart(p, o, 0, 0, dy), apart(p, o, gx, gy, dy))
++          : apart(p, o, gx, gy, dy);
++        if (d < dist) { dist = d; best = k; }
++      }
++      if (best >= 0) { partner[i] = best; was->p[best].taken = 1; }
++    }
++  /* Figures change their picture while they walk: same size, close by. */
++  for (i = 0; i < is->n; i++) {
++    struct prim *p = &is->p[i];
++    int best = -1, dist = 12;
++    if (p->kind == 1 && p->cmd & 4) all++;
++    if (partner[i] < 0 && p->kind == 1 && p->axis && p->cmd & 4)
++      for (k = 0; k < was->n; k++) {
++        struct prim *o = &was->p[k];
++        int d;
++        if (o->taken || o->kind != 1 || !o->axis || o->cmd != p->cmd)
++          continue;
++        d = MIN2(apart(p, o, 0, 0, dy), apart(p, o, gx, gy, dy));
++        if (d < dist) { dist = d; best = k; }
++      }
++    if (best >= 0) { partner[i] = best; was->p[best].taken = 1; }
++    if (partner[i] >= 0 && p->kind == 1 && p->cmd & 4) found++;
++  }
++  wide_stat[1] += found; wide_stat[2] += all;
++  return all && found * 10 >= all * 6;
++}
++
++/* Where the corners of the matched shapes came from, by where they are now. A shape
++ * without a partner takes its corners from its neighbours, so no gaps open up. */
++#define CORNERS 8192
++static struct corner { int x, y, ox, oy, used; } corners[CORNERS];
++
++static struct corner *corner_at(int x, int y)
++{
++  uint32_t h = ((uint32_t)x * 73856093u ^ (uint32_t)y * 19349663u) * 2654435761u >> 19;
++  int i;
++  for (i = 0; i < 16; i++) {
++    struct corner *c = &corners[(h + i) & (CORNERS - 1)];
++    if (!c->used || (c->x == x && c->y == y))
++      return c;
++  }
++  return NULL;
++}
++
++/* `is` on its way from `was`, num / den of it done */
++static void draw_between(struct list *is, struct list *was, int num, int den)
++{
++  const int s = wide_scale;
++  uint32_t keep[8];
++  int i, k, buf = is->n ? buf_of(&is->p[0]) * 256 : 0, dy;
++
++  memcpy(keep, regs, sizeof(keep));
++  dy = was->n ? buf - buf_of(&was->p[0]) * 256 : 0;
++  memset(corners, 0, sizeof(corners));
++  for (i = 0; i < is->n; i++) {
++    const struct prim *p = &is->p[i];
++    if (partner[i] < 0 || p->kind != 1 || p->axis || !(p->cmd & 4))
++      continue;
++    for (k = 0; k < p->n; k++) {
++      struct corner *c = corner_at(p->v[k].x, p->v[k].y);
++      if (c && !c->used) {
++        c->x = p->v[k].x; c->y = p->v[k].y; c->used = 1;
++        c->ox = was->p[partner[i]].v[k].x; c->oy = was->p[partner[i]].v[k].y + dy;
++      }
++    }
++  }
++  down = ROWS - buf;
++  for (i = 0; i < is->n; i++) {
++    struct prim *p = &is->p[i];
++    const struct prim *o = partner[i] >= 0 ? &was->p[partner[i]] : p;
++    int oy = o == p ? 0 : dy;
++    struct vertex c[4];
++
++    memcpy(regs + 1, p->regs + 1, sizeof(p->regs) - 4);
++    unpack_regs();
++    st.clut = vram + p->clut;
++    if (p->kind == 0) { draw_fill(p); continue; }
++    if (p->kind == 2) { draw_line(p); continue; }
++    for (k = 0; k < p->n; k++) {
++      const struct corner *n = o == p && p->kind == 1 && !p->axis && p->cmd & 4
++        ? corner_at(p->v[k].x, p->v[k].y) : NULL;
++      int ox = n && n->used ? n->ox : o->v[k].x, y0 = n && n->used ? n->oy : o->v[k].y + oy;
++      #define ON_THE_WAY(a, b, by) (((a) * (den - num) + (b) * num) * (by) / den)
++      c[k].x = ON_THE_WAY(ox, p->v[k].x, s);
++      c[k].y = ON_THE_WAY(y0, p->v[k].y, s) + down * s;
++      c[k].r = ON_THE_WAY(o->v[k].r, p->v[k].r, 1);
++      c[k].g = ON_THE_WAY(o->v[k].g, p->v[k].g, 1);
++      c[k].b = ON_THE_WAY(o->v[k].b, p->v[k].b, 1);
++      #undef ON_THE_WAY
++      c[k].u = p->v[k].u; c[k].v = p->v[k].v;
++    }
++    if (p->kind == 1)
++      draw_polygon(p, c);
++    else
++      box(c[0].x, c[0].y, p->w, p->h, c[0].u, c[0].v, c[0].r | c[0].g << 8 | c[0].b << 16, p->cmd);
++  }
++  down = 0;
++  memcpy(regs, keep, sizeof(regs));
++}
++
++static struct list *is, *was;
++
++/* The game shows its other frame buffer. Now is the time to draw the first picture
++ * in between: right after this the game starts on the next one, and may change the
++ * textures. */
++void wide_flip(struct psx_gpu *gpu)
++{
++  int buf = gpu->screen.src_y >= 256;
++
++  if (!wide_between || wide_scale < 2 || buf == shown)
++    return;
++  vram = gpu->vram;
++  shown = buf;
++  steps = since >= 2 && since <= 4 ? since : 0;
++  since = step = 0;
++  /* the list of the picture before stays until the next one is shown */
++  is = drawn[buf]; was = drawn[!buf];
++  drawn[!buf] = before; before = was;
++  drawn[!buf]->n = drawn[!buf]->plain = 0;
++  if (gpu->status & PSX_GPU_STATUS_RGB24)
++    steps = 0;
++  if (steps && (is->plain || was->plain || !pair_up(is, was))) {
++    steps = 0;
++    wide_stat[3]++;
++  }
++  if (steps)
++    draw_between(is, was, 1, steps);
++}
++
++/* At every refresh, before the picture is shown. Returns 1 if it has to be shown
++ * again although the game changed nothing. */
++int wide_refresh(struct psx_gpu *gpu)
++{
++  int again = between_on;
++
++  since++;
++  between_on = 0;
++  if (wide_between && wide_scale >= 2 && steps && ++step < steps) {
++    if (step > 1) {
++      vram = gpu->vram;
++      draw_between(is, was, step, steps);
++    }
++    wide_stat[0]++;
++    between_on = 1;
++  }
++  return again || between_on;
++}
++
++void wide_set_between(int on)
++{
++  int i;
++  wide_between = on;
++  steps = between_on = 0;
++  for (i = 0; i < 3; i++) { lists[i].n = 0; lists[i].plain = 1; }
++}
++
++/* --- What the games themselves skip -------------------------------------- */
++
++/* Games do not draw what is outside their own screen, so the code that decides this
++ * is changed in main RAM, and changed back when this is off. Thousand Arms keeps a
++ * copy of it in each part it loads (towns, world map, ...), each at its own address,
++ * so it is found by what it looks like. An eighth of RAM is searched per frame. */
++#define RAM_WORDS (0x200000 / 4)
++#define SEARCH (RAM_WORDS / 8)
++
++/* A polygon is drawn if one of its corners has -160 < x < 160, now 224:
++ * addiu v0, corner, 159; andi v0, v0, 0xffff; sltiu v0, v0, 319 */
++static attr_always_inline void patch_corner(uint32_t *at, int on)
++{
++  const int corner = LE32TOH(at[0]) & 0xffff, third = LE32TOH(at[2]);
++  const int old = corner == 213 && third == 0x2c4201ab; /* in saves of an earlier version */
++  if (LE32TOH(at[1]) != 0x3042ffff)
++    return;
++  if (on ? !old && !(corner == 159 && third == 0x2c42013f)
++         : !old && !(corner == 223 && third == 0x2c4201bf))
++    return;
++  at[0] = HTOLE32((LE32TOH(at[0]) & 0xffff0000) | (on ? 223 : 159));
++  at[2] = HTOLE32(on ? 0x2c4201bf : 0x2c42013f);
++}
++
++/* The sides of the view as angles (4096 is a full turn): right, left, top, bottom.
++ * Pieces of the map outside are skipped as a whole. 108 in towns, 102 on the world
++ * map; 48 more covers the wider picture. */
++#define ANGLE_MORE 48
++static attr_always_inline void patch_angles(uint32_t *at, int on)
++{
++  int angle = (int)LE32TOH(at[0]) - 0x800;
++  if ((int)LE32TOH(at[1]) != -angle || LE32TOH(at[3]) != 0x7aa)
++    return;
++  if (angle == 148) /* in saves of an earlier version */
++    angle = on ? 108 + ANGLE_MORE : 108;
++  else if (on && angle > 90 && angle < 90 + ANGLE_MORE)
++    angle += ANGLE_MORE;
++  else if (!on && angle > 90 + ANGLE_MORE && angle < 90 + 2 * ANGLE_MORE)
++    angle -= ANGLE_MORE;
++  else
++    return;
++  at[0] = HTOLE32(0x800 + angle);
++  at[1] = HTOLE32(-angle);
++}
++
++void wide_patch(uint32_t *ram)
++{
++  static int next, was_on;
++  const int on = wide_scale != 0;
++  int i, end;
++
++  wide_frame();
++  if (on)
++    was_on = 8 + 1; /* one whole search after it goes off */
++  else if (!was_on || !--was_on)
++    return;
++  end = MIN2(next + SEARCH, RAM_WORDS - 3);
++  for (i = next; i < end; i++) {
++    uint32_t w = LE32TOH(ram[i]);
++    if ((w & 0xfc1fff00) == 0x24020000)
++      patch_corner(ram + i, on);
++    else if (LE32TOH(ram[i + 2]) == 0x5d)
++      patch_angles(ram + i, on);
++  }
++  next = end == RAM_WORDS - 3 ? 0 : end;
++}
++
++/* --- Entry points ------------------------------------------------------- */
++
++void wide_before(struct psx_gpu *gpu)
++{
++  if (wide_scale)
++    memcpy(regs, gpu->ex_regs, sizeof(regs));
++}
++
++void wide_commands(struct psx_gpu *gpu, const uint32_t *list, int count)
++{
++  int pos, len, cmd;
++
++  if (wide_log && wide_log_len + count <= wide_log_max) {
++    memcpy(wide_log + wide_log_len, list, count * 4);
++    wide_log_len += count;
++  }
++  if (!wide_scale)
++    return;
++  vram = gpu->vram;
++  unpack_regs();
++  for (pos = 0; pos < count; pos += len) {
++    const uint32_t *p = list + pos;
++    cmd = rd(p) >> 24;
++    len = 1 + cmd_lengths[cmd];
++    if (pos + len > count)
++      break;
++    switch (cmd >> 5) {
++    case 0:
++      if (cmd == 2)
++        fill(p);
++      break;
++    case 1:
++      polygon(cmd, p);
++      break;
++    case 2: {
++      int gour = cmd >> 4 & 1, semi = cmd >> 1 & 1;
++      line(rd(p + 1), rd(p), rd(p + 2 + gour), gour ? rd(p + 2) : rd(p), semi);
++      if (cmd & 8) { /* more points until the end mark */
++        int at = 3 + gour;
++        uint32_t xy = rd(p + 2 + gour), rgb = gour ? rd(p + 2) : rd(p);
++        while (pos + at + gour < count && (rd(p + at) & 0xf000f000) != 0x50005000) {
++          uint32_t next = gour ? rd(p + at) : rgb;
++          line(xy, rgb, rd(p + at + gour), next, semi);
++          xy = rd(p + at + gour); rgb = next;
++          at += 1 + gour;
++        }
++        len = at + 1;
++      }
++      break;
++    }
++    case 3:
++      sprite(cmd, p);
++      break;
++    case 7:
++      if (cmd < 0xe8) {
++        regs[cmd & 7] = rd(p);
++        unpack_regs();
++      }
++      break;
++    }
++  }
++}
++
++int wide_get(struct psx_gpu *gpu, struct wide_picture *out)
++{
++  const struct psx_gpu_screen *sc = &gpu->screen;
++  int s = wide_scale;
++
++  if (!s || gpu->status & PSX_GPU_STATUS_RGB24 || sc->hres != WIDE_GAME_W
++      || sc->src_x != 0 || sc->vres > 256 || sc->src_y + sc->h > ROWS)
++    return 0;
++  out->pixels = canvas + (between_on ? ROWS + (sc->src_y & 255) : sc->src_y) * s * WIDE_W * s;
++  out->w = WIDE_W * s;
++  out->h = sc->h * s;
++  out->stride = WIDE_W * s;
++  return 1;
++}
+diff --git a/plugins/gpulib/wide.h b/plugins/gpulib/wide.h
+new file mode 100644
+index 0000000..9b64983
+--- /dev/null
++++ b/plugins/gpulib/wide.h
+@@ -0,0 +1,39 @@
++/*
++ * A second, wider picture of the frame buffer, for 16:9 screens.
++ *
++ * This work is licensed under the terms of the GNU GPL, version 2 or later.
++ * See the COPYING file in the top-level directory.
++ */
++#ifndef __GPULIB_WIDE_H__
++#define __GPULIB_WIDE_H__
++
++#include "gpu.h"
++
++#define WIDE_GAME_W 320
++#define WIDE_SIDE   64                              /* extra columns on each side */
++#define WIDE_W      (WIDE_GAME_W + 2 * WIDE_SIDE)   /* a little more than 16:9 */
++#define WIDE_MAX_SCALE 4
++
++struct wide_picture {
++  const uint32_t *pixels; /* xrgb8888 */
++  int w, h, stride;       /* in pixels */
++};
++
++extern int wide_scale; /* 0: off, 1-4: how many times the PSX resolution */
++extern uint32_t *wide_log; /* debugging: every command is copied here if set */
++extern int wide_log_len, wide_log_max;
++
++void wide_set(int scale);
++void wide_set_smooth(int on); /* rounds the edges in textures, from 2x on */
++void wide_before(struct psx_gpu *gpu);
++void wide_commands(struct psx_gpu *gpu, const uint32_t *list, int count);
++void wide_written(struct psx_gpu *gpu, int x, int y, int w, int h);
++/* once per frame, with the main RAM */
++void wide_patch(uint32_t *ram);
++/* pictures in between, for games that make fewer than 60 a second; from 2x on */
++void wide_set_between(int on);
++void wide_flip(struct psx_gpu *gpu);
++int  wide_refresh(struct psx_gpu *gpu);
++int  wide_get(struct psx_gpu *gpu, struct wide_picture *out);
++
++#endif

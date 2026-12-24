@@ -17,6 +17,7 @@ use std::{
     env,
     fmt::Display,
     fs::Metadata,
+    hash::{DefaultHasher, Hash, Hasher},
     os::{fd::FromRawFd, unix::fs::MetadataExt},
     path::{Component, Path, PathBuf},
     sync::{
@@ -443,6 +444,28 @@ fn script(js: &'static str) -> impl IntoResponse {
     (headers, js)
 }
 
+/// The PS1 core with widescreen, see cores/README.md.
+const CORE: &[u8] = include_bytes!("../cores/pcsx_rearmed-wide.data");
+
+/// EmulatorJS keeps a core in the browser for as long as `buildStart` is the same.
+async fn core_report() -> impl IntoResponse {
+    let mut hash = DefaultHasher::new();
+    CORE.hash(&mut hash);
+    let report = format!(
+        r#"{{"core":"pcsx_rearmed","buildStart":"fplay-{:016x}","options":{{"defaultWebGL2":true}}}}"#,
+        hash.finish()
+    );
+    let headers = [
+        (header::CACHE_CONTROL, "no-cache"),
+        (header::CONTENT_TYPE, "application/json"),
+    ];
+    (headers, report)
+}
+
+async fn core() -> impl IntoResponse {
+    ([(header::CACHE_CONTROL, "no-cache")], CORE)
+}
+
 fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
     let app = Arc::new(App {
         root,
@@ -457,6 +480,9 @@ fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
             "/states.js",
             get(async || script(include_str!("../states.js"))),
         )
+        .route("/mods.js", get(async || script(include_str!("../mods.js"))))
+        .route("/core/pcsx_rearmed.json", get(core_report))
+        .route("/core/pcsx_rearmed-wasm.data", get(core))
         .route("/api/games", get(library))
         .route("/api/saves", get(saves))
         .route("/saves/{*path}", get(load).put(store))

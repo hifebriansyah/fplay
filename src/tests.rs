@@ -166,13 +166,24 @@ async fn stays_inside_its_folders() {
 #[tokio::test]
 async fn serves_the_scripts() {
     let dir = Dir::new("scripts");
-    for url in ["/disc.js", "/states.js"] {
+    for url in ["/disc.js", "/states.js", "/mods.js"] {
         let (status, headers, body) = dir.get(url).await;
         assert_eq!(status, 200, "{url}");
         let kind = headers["content-type"].to_str().unwrap();
         assert!(kind.starts_with("text/javascript"), "{url}: {kind}");
         assert!(body.contains("export class"), "{url}");
     }
+}
+
+#[tokio::test]
+async fn serves_its_own_core() {
+    let dir = Dir::new("core");
+    let (status, _, body) = dir.get("/core/pcsx_rearmed.json").await;
+    assert_eq!(status, 200);
+    let report: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert!(report["buildStart"].as_str().unwrap().starts_with("fplay-"));
+    assert_eq!(dir.get("/core/pcsx_rearmed-wasm.data").await.0, 200);
+    assert!(CORE.starts_with(b"7z"));
 }
 
 #[tokio::test]

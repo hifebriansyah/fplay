@@ -82,11 +82,38 @@ a higher resolution needs `mednafen_psx_hw` and its BIOS. Raising the PSP's inte
 resolution made no visible difference in our test, and froze the game when changed
 while playing.
 
+## Widescreen
+
+Games fplay has a mod for get a second round button, for the shape of the picture. Now
+that is **Thousand Arms**. The button goes through:
+
+- **Full**: fills the window, or the whole screen in full screen. On a Mac with a notch
+  that is the part below it, which is all macOS gives a browser. Works for every shape
+  from 4:3 to a little wider than 16:9; beyond that there are black bars.
+- **16:9**
+- **4:3**: what the PS1 showed, with the finer picture below.
+
+How it looks:
+
+- 3D scenes show more on the left and the right. Nothing is stretched.
+- Menus, text boxes and videos keep their 4:3 layout.
+- 3D is drawn three times as fine as on a PS1. The smooth picture button then also
+  rounds the edges in characters, text and textures before they are drawn, so both
+  are sharp.
+- The game makes 30 pictures a second. The player draws one more between every two,
+  with everything halfway, for 60. The game runs at its own speed, and the picture is
+  1/60 second later. The settings menu can turn this off.
+
+The disc is not changed, and saves work with and without it. How it works and how to
+add a game: [cores/README.md](cores/README.md). Known: at the castle gate the sky is
+a picture as wide as a PS1 screen, so there is plain blue beside it.
+
 ## Speed
 
-VSync is off, so games keep full speed when the browser saves battery and draws only
-30 frames a second. If the picture tears, turn VSync on in the settings menu. That
-is remembered for that game.
+VSync is on, which is smoothest, and on screens faster than 60 Hz the emulator skips the
+refreshes it does not need. It goes off while the screen refreshes less than 60 times a
+second, as when the browser saves battery, so games keep full speed. A choice in the
+settings menu wins, and is remembered for that game.
 
 ## Make images smaller
 
@@ -184,7 +211,8 @@ cargo test
 | `src/main.rs` | Server, caching, saves, stopping when idle |
 | `src/games.rs` | Finds games and writes cue sheets |
 | `src/chd_iso.rs` | Unpacks PSP `.chd` images |
-| `index.html`, `play.html`, `disc.js`, `states.js` | The list, the player, disc streaming and save states, built into the binary |
+| `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js` | The list, the player, disc streaming, save states and mods per game, built into the binary |
+| `cores/` | fplay's PS1 core with widescreen, its changes and how to build it |
 | `vendor.sh`, `vendor.sha256` | Downloads EmulatorJS, with checksums |
 | `fplay.socket`, `fplay.service` | The systemd user units |
 | `deploy.sh` | Pull, build and restart on mf-asus |

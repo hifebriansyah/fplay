@@ -1,0 +1,97 @@
+// Mods: what fplay changes for one game. Nothing on the disc is touched.
+//
+// `widescreen` uses fplay's own build of the PS1 core (see cores/README.md), which
+// shows what the game draws beside its screen. It also needs the game to draw
+// there, which is set up per game in that core. `sharp` is how much finer 3D gets,
+// in times the PS1's resolution. The button for the smooth picture then also rounds
+// the edges in the textures themselves, before they are drawn. `between` draws one
+// more picture between every two of the game, for 60 a second.
+//
+// That picture is always a little wider than 16:9. The page cuts off the sides, down
+// to 16:9, 4:3 or the shape of the window. Nothing is ever stretched.
+
+const GAMES = [
+  { title: /^thousand arms\b/i, system: "ps1", widescreen: { sharp: "3x", between: true } },
+];
+
+const OPTION = "pcsx_rearmed_widescreen";
+const BETWEEN = "pcsx_rearmed_widescreen_between";
+const SMOOTH = "pcsx_rearmed_widescreen_smooth";
+const CHOICE = "fplay:shape";
+const DRAWN = 448 / 240, NARROWEST = 4 / 3; // width / height; DRAWN as in the core
+
+// What the button goes through. "Full" is the shape of the screen, or the window.
+const SHAPES = [
+  { name: "Full", title: "Fill the screen", ratio: (width, height) => Math.min(DRAWN, Math.max(NARROWEST, width / height)) },
+  { name: "16:9", title: "Widescreen, 16:9", ratio: () => 16 / 9 },
+  { name: "4:3", title: "As on the PlayStation, 4:3", ratio: () => NARROWEST },
+];
+
+export class Mods {
+  constructor({ system, title }) {
+    this.game = GAMES.find((game) => game.system === system && game.title.test(title)) ?? {};
+  }
+
+  /** The EmulatorJS settings, before it starts. */
+  config() {
+    if (!this.game.widescreen) return {};
+    return {
+      EJS_paths: {
+        "pcsx_rearmed.json": "/core/pcsx_rearmed.json",
+        "pcsx_rearmed-wasm.data": "/core/pcsx_rearmed-wasm.data",
+      },
+      EJS_defaultOptions: { [OPTION]: this.game.widescreen.sharp, pcsx_rearmed_rgb32_output: "enabled", [BETWEEN]: this.game.widescreen.between ? "enabled" : "disabled" },
+    };
+  }
+
+  /** Called when the smoothing filter goes on or off. */
+  setSmooth(on) {
+    this.smooth = on;
+    if (this.running) EJS_emulator.changeSettingOption(SMOOTH, on ? "enabled" : "disabled");
+  }
+
+  /** Once the game runs: the button. */
+  start() {
+    if (!this.game.widescreen) return;
+    this.running = true;
+    this.setSmooth(this.smooth);
+    EJS_emulator.changeSettingOption(OPTION, this.game.widescreen.sharp);
+
+    const button = document.querySelector("#shape");
+    let shape = SHAPES.find(({ name }) => name === localStorage.getItem(CHOICE)) ?? SHAPES[0];
+    const show = () => {
+      button.textContent = shape.name;
+      button.title = shape.title;
+      button.setAttribute("aria-label", `Screen shape: ${shape.title}`);
+      this.fit(shape);
+    };
+    button.addEventListener("mousedown", (event) => event.preventDefault()); // keep the keyboard on the game
+    button.addEventListener("click", () => {
+      shape = SHAPES[(SHAPES.indexOf(shape) + 1) % SHAPES.length];
+      localStorage.setItem(CHOICE, shape.name);
+      show();
+    });
+    new ResizeObserver(() => this.fit(shape)).observe(EJS_emulator.canvas.parentElement);
+    show();
+    button.hidden = false;
+  }
+
+  /** Makes the shape as large as it can be, and hides what the core draws outside it. */
+  fit(shape) {
+    const { canvas } = EJS_emulator;
+    const { clientWidth: width, clientHeight: height } = canvas.parentElement;
+    if (!width || !height) return;
+    const ratio = shape.ratio(width, height);
+    const h = Math.min(height, Math.round(width / ratio));
+    const w = Math.round(h * DRAWN);
+    const cut = Math.max(0, (w - h * ratio) / 2);
+    Object.assign(canvas.style, {
+      position: "absolute",
+      width: `${w}px`,
+      height: `${h}px`,
+      left: `${Math.round((width - w) / 2)}px`,
+      top: `${height > width ? 0 : Math.round((height - h) / 2)}px`, // upright phone: the buttons are below
+      clipPath: cut >= 1 ? `inset(0 ${cut}px)` : "",
+    });
+  }
+}

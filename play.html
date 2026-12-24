@@ -23,7 +23,7 @@
     @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
     @media (prefers-reduced-motion: reduce) { #loader.busy .bar div { animation: none; width: 100%; opacity: .4; } }
     #stage .ejs_loading_text:not(.ejs_error_text) { display: none; } /* #loader shows this instead */
-    #back, #filter {
+    #back, #filter, #shape {
       position: fixed; z-index: 10; top: max(12px, env(safe-area-inset-top));
       display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
       background: #18171ccc; color: inherit; opacity: .7; cursor: pointer;
@@ -38,10 +38,13 @@
     #ring span { display: block; margin: 3px -8px 0; }
     #back { left: max(12px, env(safe-area-inset-left)); }
     #filter { right: max(12px, env(safe-area-inset-right)); }
+    #shape { right: calc(52px + max(12px, env(safe-area-inset-right))); }
     @media (any-pointer: coarse) { #filter, #ring { right: calc(56px + env(safe-area-inset-right)); } } /* next to the touch menu icon */
+    @media (any-pointer: coarse) { #shape { right: calc(108px + env(safe-area-inset-right)); } }
     #filter[aria-pressed="true"] { background: #6366f1; }
-    #filter[hidden] { display: none; }
-    #back:hover, #back:focus-visible, #filter:hover, #filter:focus-visible { opacity: 1; }
+    #shape { font: 600 12px/1 system-ui, sans-serif; }
+    #filter[hidden], #shape[hidden] { display: none; }
+    #back:hover, #back:focus-visible, #filter:hover, #filter:focus-visible, #shape:hover, #shape:focus-visible { opacity: 1; }
     #back svg, #filter svg { width: 20px; height: 20px; }
     #states { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; padding: 20px; border: 1px solid #3a3745; border-radius: 14px; background: #18171c; color: inherit; overflow: auto; }
     #states::backdrop { background: #000a; }
@@ -90,6 +93,7 @@
     <!-- Lucide sparkles (ISC) -->
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>
   </button>
+  <button id="shape" type="button" hidden></button>
   <div id="ring" role="progressbar" aria-label="Game download" hidden>
     <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
     <b></b><span></span>
@@ -118,6 +122,7 @@
   <script type="module">
     import { Disc } from "/disc.js";
     import { States } from "/states.js";
+    import { Mods } from "/mods.js";
 
     const SAVES = "/data/saves/"; // where EmulatorJS keeps saves, backed by IndexedDB
     const SYNC_EVERY = 10_000;
@@ -211,7 +216,8 @@
       emulator.downloadFile = async (path, onProgress, wholeUrl, options) => {
         if (!onProgress || options.method !== "GET") return original(path, onProgress, wholeUrl, options);
         try {
-          const data = await download(wholeUrl ? path : emulator.config.dataPath + path, loader.add, loader.begin);
+          const ours = window.EJS_paths?.[path.split("/").pop()];
+          const data = await download(ours ?? (wholeUrl ? path : emulator.config.dataPath + path), loader.add, loader.begin);
           return { data: data.buffer, headers: { "content-length": String(data.length) } };
         } catch (error) {
           console.error(error);
@@ -365,7 +371,7 @@
     // --- Picture -----------------------------------------------------------
 
     /** Smooths the pixels, with a button to switch it. The choice counts for every game in this browser. */
-    function useFilter() {
+    function useFilter(mods) {
       const OFF = "disabled";
       const button = document.querySelector("#filter");
       let last = "sabr"; // follows edges, so it rounds the steps without blurring
@@ -376,6 +382,7 @@
         if (name !== OFF) last = name;
         localStorage.setItem("fplay:filter", name);
         button.setAttribute("aria-pressed", name !== OFF);
+        mods.setSmooth(name !== OFF);
       };
       const set = (name) => EJS_emulator.changeSettingOption("shader", name);
       set(localStorage.getItem("fplay:filter") ?? last);
@@ -385,12 +392,59 @@
     }
 
     /**
-     * With VSync the emulator runs one frame per screen refresh. On a low battery
-     * browsers refresh only 30 times a second, so games ran at half speed and the
-     * sound stuttered. Off unless the player chose it for this game.
+     * With VSync the emulator runs one frame per screen refresh, which is smoothest
+     * but only right at 60 a second. On faster screens this lets it skip the
+     * refreshes that come too early: at 120 Hz it takes every second one.
      */
-    function freeSpeed() {
-      if (!EJS_emulator.settings.vsync) EJS_emulator.changeSettingOption("vsync", "disabled", true);
+    const pace = (() => {
+      const FRAME = 1000 / 60, CLOSE = 2;
+      const refresh = window.requestAnimationFrame.bind(window);
+      const self = { works: false };
+      let due = 0, newest = 0;
+      window.requestAnimationFrame = (callback) => {
+        if (callback.name !== "MainLoop_runner") return refresh(callback); // not the emulator
+        self.works = true;
+        // It asks again each time it waited for the sound, and only means the last one.
+        const mine = ++newest;
+        return refresh(function wait(now) {
+          if (mine !== newest) return;
+          if (now < due - CLOSE) return refresh(wait);
+          // Follow the screen while it is close to 60, else keep count.
+          due = Math.abs(now - due) <= CLOSE || now - due > FRAME ? now + FRAME : due + FRAME;
+          callback(now);
+        });
+      };
+      return self;
+    })();
+
+    /**
+     * On a low battery browsers refresh only 30 times a second, so with VSync games
+     * ran at half speed and the sound stuttered. So it is on only while the screen is
+     * fast enough, unless the player chose it for this game.
+     */
+    function matchScreen() {
+      if (EJS_emulator.settings.vsync) return;
+      let ours, frames = 0, since = performance.now(), last = since, before;
+      const set = (value) => {
+        ours = value;
+        EJS_emulator.changeSettingOption("vsync", value, true); // true: not saved as the player's choice
+      };
+      set("enabled");
+      const tick = (now) => {
+        if (EJS_emulator.settings.vsync) return; // the player chose
+        requestAnimationFrame(tick);
+        if (now - last > 250) { since = now; frames = 0; } // the page was hidden or busy
+        else frames++;
+        last = now;
+        if (now - since < 1000) return;
+        const rate = frames / (now - since) * 1000;
+        const value = rate > 57 && (pace.works || rate < 63) ? "enabled" : "disabled";
+        if (value === before && value !== ours) set(value); // twice in a row
+        before = value;
+        since = now;
+        frames = 0;
+      };
+      requestAnimationFrame(tick);
     }
 
     // --- Controller --------------------------------------------------------
@@ -455,6 +509,7 @@
       const name = game.title.replace(/\s*[([](disc|disk|cd)\s*\d+[^)\]]*[)\]]/i, "").replace(/^\.+/, "");
       const saves = game.system === "ps1" ? memoryCard(name, versions) : memoryStick(versions);
 
+      const mods = new Mods(game);
       const data = `/ejs/${ejs}/`;
       Object.assign(window, {
         EJS_player: "#game",
@@ -490,8 +545,9 @@
           // On leaving, EmulatorJS 4.2.3 unmounts the save folder while a sync is
           // still queued, which then empties this browser's copy of the saves.
           EJS_emulator.functions.exit = [() => EJS_emulator.gameManager.functions.saveSaveFiles()];
-          freeSpeed();
-          useFilter();
+          matchScreen();
+          useFilter(mods);
+          mods.start();
           states.start();
           if (disc) showRing(disc);
           fixPadButtons();
@@ -506,6 +562,7 @@
           keepSynced(saves, states);
         },
       });
+      Object.assign(window, mods.config());
       const states = new States({ system: game.system, name, saveUrl });
       window.fplayDisc = disc; // to look at from the console
 
