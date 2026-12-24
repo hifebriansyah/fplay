@@ -12,7 +12,7 @@ index 179e22e..3d74689 100644
  OBJS += plugins/gpulib/gpu_async.o
  plugins/gpulib/%.o: CFLAGS += -DUSE_ASYNC_GPU
 diff --git a/frontend/libretro.c b/frontend/libretro.c
-index aad3c00..06d6e16 100644
+index aad3c00..8b72350 100644
 --- a/frontend/libretro.c
 +++ b/frontend/libretro.c
 @@ -49,6 +49,12 @@
@@ -33,7 +33,7 @@ index aad3c00..06d6e16 100644
  /* PSX max resolution is 640x512, but with enhancement it's 1024x512 */
  #ifdef GPU_NEON
 -#define VOUT_MAX_WIDTH  1024
-+#define VOUT_MAX_WIDTH  1792 /* wide_scale 4 */
++#define VOUT_MAX_WIDTH  1920 /* wide_scale 4 */
  #else
 -#define VOUT_MAX_WIDTH  640
 +#define VOUT_MAX_WIDTH  1792
@@ -69,21 +69,22 @@ index aad3c00..06d6e16 100644
        current_width = vout_width;
        current_height = vout_height;
  
-@@ -472,6 +481,41 @@ out:
+@@ -472,6 +481,42 @@ out:
     pl_rearmed_cbs.flip_cnt++;
  }
  
 +/* The wide picture from plugins/gpulib/wide.c. `y` is where it starts. */
-+static void vout_wide(const unsigned int *xrgb, int w, int h, int stride, int y, int out_h)
++static void vout_wide(const unsigned int *xrgb, int w, int h, int stride, int y, int out_h,
++   float aspect)
 +{
 +   int i, j;
 +
-+   if (vout_width != w || vout_height != out_h || vout_aspect == 4.0f / 3.0f)
++   if (vout_width != w || vout_height != out_h || vout_aspect != aspect)
 +   {
 +      struct retro_system_av_info info;
 +      current_width = vout_width = w;
 +      current_height = vout_height = out_h;
-+      vout_aspect = 448.0f / 240.0f; /* WIDE_W */
++      vout_aspect = aspect;
 +      retro_get_system_av_info(&info);
 +      environ_cb(RETRO_ENVIRONMENT_SET_GEOMETRY, &info.geometry);
 +      set_vout_fb();
@@ -111,7 +112,7 @@ index aad3c00..06d6e16 100644
  #ifdef _3DS
  static u32 mapped_addrs[8];
  static u32 mapped_ram, mapped_ram_src;
-@@ -756,6 +800,7 @@ struct rearmed_cbs pl_rearmed_cbs = {
+@@ -756,6 +801,7 @@ struct rearmed_cbs pl_rearmed_cbs = {
     .pl_vout_set_mode = vout_set_mode,
     .pl_vout_flip     = vout_flip,
     .pl_vout_close    = vout_close,
@@ -119,7 +120,7 @@ index aad3c00..06d6e16 100644
     .cspace_blit      = bgr_to_fb_empty,
     .mmap             = pl_mmap,
     .munmap           = pl_munmap,
-@@ -1194,7 +1239,7 @@ void retro_get_system_av_info(struct retro_system_av_info *info)
+@@ -1194,7 +1240,7 @@ void retro_get_system_av_info(struct retro_system_av_info *info)
     info->geometry.base_height    = geom_height;
     info->geometry.max_width      = VOUT_MAX_WIDTH;
     info->geometry.max_height     = VOUT_MAX_HEIGHT;
@@ -128,7 +129,7 @@ index aad3c00..06d6e16 100644
  }
  
  /* savestates */
-@@ -2152,6 +2197,22 @@ static void update_variables(bool in_flight)
+@@ -2152,6 +2198,22 @@ static void update_variables(bool in_flight)
     frameskip_type_t prev_frameskip_type;
     double old_fps = psxGetFps();
  
@@ -151,7 +152,7 @@ index aad3c00..06d6e16 100644
     var.value = NULL;
     var.key = "pcsx_rearmed_frameskip_type";
  
-@@ -3402,6 +3463,7 @@ void retro_run(void)
+@@ -3402,6 +3464,7 @@ void retro_run(void)
        update_variables(true);
  
     psxRegs.stop = 0;
@@ -216,7 +217,7 @@ index dc0d4d7..52f16c5 100644
        "pcsx_rearmed_rgb32_output",
        "RGB32 output",
 diff --git a/frontend/plugin_lib.h b/frontend/plugin_lib.h
-index 11282d4..99c064d 100644
+index 11282d4..a214c75 100644
 --- a/frontend/plugin_lib.h
 +++ b/frontend/plugin_lib.h
 @@ -54,6 +54,8 @@ struct rearmed_cbs {
@@ -224,7 +225,7 @@ index 11282d4..99c064d 100644
  			      int x, int y, int w, int h, int dims_changed);
  	void  (*pl_vout_close)(void);
 +	void  (*pl_vout_wide)(const unsigned int *xrgb, int w, int h, int stride,
-+			      int y, int out_h);
++			      int y, int out_h, float aspect);
  	void  (*cspace_blit)(void *dst, const void *src, int bytes);
  	void *(*mmap)(unsigned int size);
  	void  (*munmap)(void *ptr, unsigned int size);
@@ -317,7 +318,7 @@ index 04ffbf6..1c0cef0 100644
  #ifndef RAW_FB_DISPLAY
    if (gpu.status & PSX_GPU_STATUS_BLANKING) {
 diff --git a/plugins/gpulib/vout_pl.c b/plugins/gpulib/vout_pl.c
-index 1baf943..6388819 100644
+index 1baf943..0228096 100644
 --- a/plugins/gpulib/vout_pl.c
 +++ b/plugins/gpulib/vout_pl.c
 @@ -11,6 +11,7 @@
@@ -328,7 +329,7 @@ index 1baf943..6388819 100644
  #include "../../frontend/plugin_lib.h"
  
  static const struct rearmed_cbs *cbs;
-@@ -89,6 +90,20 @@ int vout_update(void)
+@@ -89,6 +90,21 @@ int vout_update(void)
    if (w <= 0 || h <= 0)
      return 0;
  
@@ -337,8 +338,9 @@ index 1baf943..6388819 100644
 +    struct wide_picture pic;
 +    if (wide_get(&gpu, &pic)) {
 +      was_wide = 1;
-+      cbs->pl_vout_wide(pic.pixels, pic.w, pic.h, pic.stride, y * wide_scale,
-+        gpu.screen.vres * wide_scale);
++      cbs->pl_vout_wide(pic.pixels, pic.w, pic.h, pic.stride,
++        pic.rows ? 0 : y * wide_scale, pic.rows ? pic.rows : gpu.screen.vres * wide_scale,
++        pic.aspect);
 +      return 1;
 +    }
 +    if (was_wide) {
@@ -351,10 +353,10 @@ index 1baf943..6388819 100644
      if (!gpu.state.enhancement_was_active)
 diff --git a/plugins/gpulib/wide.c b/plugins/gpulib/wide.c
 new file mode 100644
-index 0000000..a99cef7
+index 0000000..968d7dd
 --- /dev/null
 +++ b/plugins/gpulib/wide.c
-@@ -0,0 +1,1355 @@
+@@ -0,0 +1,1707 @@
 +/*
 + * A second, wider picture of the frame buffer, for 16:9 screens.
 + *
@@ -386,7 +388,21 @@ index 0000000..a99cef7
 +uint32_t *wide_log;
 +int wide_log_len, wide_log_max;
 +
-+static uint32_t *canvas;      /* WIDE_W * scale x ROWS_ALL * scale */
++/* How a game keeps its two pictures in VRAM. On the canvas they are always below each
++ * other, the second one from row 256 on. */
++static const struct layout {
++  int mode;                   /* the screen mode this is for */
++  int w, h;                   /* the size of a picture, h 0: as the game says */
++  int second_x;               /* where the second one starts, 0: below the first */
++  float pixel;                /* how wide a pixel is, compared with its height */
++} layouts[] = {
++  { 2, 320,   0,   0, 1.0f },         /* 320 wide: Thousand Arms */
++  { 1, 352, 224, 360, 7.0f / 8.0f },  /* 368 wide: Grandia */
++}, *lay = &layouts[0];
++#define MAX_W (352 + 2 * WIDE_SIDE)
++static int game_w = 320, wide_w = 320 + 2 * WIDE_SIDE; /* a little more than 16:9 */
++
++static uint32_t *canvas;      /* wide_w * scale x ROWS_ALL * scale */
 +static int down;              /* how far below its own place to draw, in rows */
 +static const uint16_t *vram;
 +static uint32_t regs[8];      /* E1..E6 as they are at the current command */
@@ -408,23 +424,37 @@ index 0000000..a99cef7
 +static inline int sext11(uint32_t v) { return (int)(v << 21) >> 21; }
 +static inline uint32_t rd(const uint32_t *p) { return LE32TOH(*p); }
 +
++/* Turns a place in VRAM into one on the canvas. Returns 0 if no picture is there. */
++static int to_canvas(int *x, int *y)
++{
++  if (!lay->second_x)
++    return *x < game_w;
++  if (*y >= 256)
++    return 0;
++  if (*x >= lay->second_x) { *x -= lay->second_x; *y += 256; }
++  return *x < game_w;
++}
++
 +static void unpack_regs(void)
 +{
 +  int s = wide_scale;
 +  int x0 = regs[3] & 0x3ff, y0 = (regs[3] >> 10) & 0x1ff;
 +  int x1 = regs[4] & 0x3ff, y1 = (regs[4] >> 10) & 0x1ff;
 +  uint32_t t = regs[1], w = regs[2];
++  int at_x = x0, at_y = y0, seen = to_canvas(&x0, &y0);
++
++  x1 += x0 - at_x; y1 += y0 - at_y;
 +
 +  /* A clip as wide as the screen gets the sides too, a narrower one (a window in
 +   * the picture) stays as it is. */
-+  st.visible = x0 < WIDE_GAME_W && x1 >= x0 && y1 >= y0;
-+  st.x0 = x0 == 0 && x1 >= WIDE_GAME_W - 1 ? 0 : (x0 + WIDE_SIDE) * s;
-+  st.x1 = x0 == 0 && x1 >= WIDE_GAME_W - 1 ? WIDE_W * s
-+    : (MIN2(x1, WIDE_GAME_W - 1) + 1 + WIDE_SIDE) * s;
++  st.visible = seen && x1 >= x0 && y1 >= y0;
++  st.x0 = x0 == 0 && x1 >= game_w - 1 ? 0 : (x0 + WIDE_SIDE) * s;
++  st.x1 = x0 == 0 && x1 >= game_w - 1 ? wide_w * s
++    : (MIN2(x1, game_w - 1) + 1 + WIDE_SIDE) * s;
 +  st.y0 = (y0 + down) * s;
 +  st.y1 = (y1 + 1 + down) * s;
-+  st.ofs_x = sext11(regs[5]);
-+  st.ofs_y = sext11(regs[5] >> 11);
++  st.ofs_x = sext11(regs[5]) + x0 - at_x;
++  st.ofs_y = sext11(regs[5] >> 11) + y0 - at_y;
 +  st.page_x = (t & 0xf) * 64;
 +  st.page_y = (t >> 4 & 1) * 256;
 +  st.blend = t >> 5 & 3;
@@ -560,16 +590,16 @@ index 0000000..a99cef7
 +{
 +  static int count;
 +  struct shot *t = &shots[0];
-+  const int line = WIDE_W * wide_scale;
-+  int i;
++  const int line = wide_w * wide_scale;
++  int i, on_x = to_x, on_y = to_y;
 +
-+  if (!wide_scale || x != 0 || w != WIDE_GAME_W || h < 128 || y + h > ROWS
-+      || to_x < WIDE_GAME_W || to_x + w > 1024 || to_y + h > ROWS || h > 256)
++  if (!wide_scale || !to_canvas(&x, &y) || x != 0 || w != game_w || h < 128 || y + h > ROWS
++      || to_canvas(&on_x, &on_y) || to_x + w > 1024 || to_y + h > ROWS || h > 256)
 +    return;
 +  for (i = 0; i < SHOTS; i++)
 +    if (!shots[i].w || (t->w && shots[i].made < t->made))
 +      t = &shots[i];
-+  if (!t->px && !(t->px = malloc(line * 256 * wide_scale * 4)))
++  if (!t->px && !(t->px = malloc(MAX_W * wide_scale * 256 * wide_scale * 4)))
 +    return;
 +  memcpy(t->px, canvas + y * wide_scale * line, line * h * wide_scale * 4);
 +  t->x = to_x; t->y = to_y; t->w = w; t->h = h; t->made = ++count;
@@ -591,9 +621,9 @@ index 0000000..a99cef7
 +  const int s = wide_scale;
 +  int x = (int)((u * s) >> 16) + WIDE_SIDE * s, y = (int)((v * s) >> 16);
 +  uint32_t t, mask = st.set_mask;
-+  if (x < 0 || x >= WIDE_W * s || (st.check_mask && (*d & MASKED)))
++  if (x < 0 || x >= wide_w * s || (st.check_mask && (*d & MASKED)))
 +    return;
-+  t = shot->px[MAX2(0, MIN2(y, shot->h * s - 1)) * WIDE_W * s + x];
++  t = shot->px[MAX2(0, MIN2(y, shot->h * s - 1)) * wide_w * s + x];
 +  if (!(t & 0xfff8f8f8)) /* black is see-through, as on the PSX */
 +    return;
 +  if (raw) { r = t >> 16 & 0xff; g = t >> 8 & 0xff; b = t & 0xff; }
@@ -849,7 +879,7 @@ index 0000000..a99cef7
 +  wide_scale = 0;
 +  if (scale < 1 || scale > WIDE_MAX_SCALE)
 +    return;
-+  canvas = calloc(WIDE_W * scale * ROWS_ALL * scale, sizeof(*canvas));
++  canvas = calloc(MAX_W * scale * ROWS_ALL * scale, sizeof(*canvas));
 +  if (canvas)
 +    wide_scale = scale;
 +}
@@ -863,7 +893,7 @@ index 0000000..a99cef7
 +  const struct vertex *c, int tex, int gour, int raw, int semi,
 +  const struct hd *fine, const struct shot *shot, int u0, int v0)
 +{
-+  const int s = wide_scale, stride = WIDE_W * s;
++  const int s = wide_scale, stride = wide_w * s;
 +  const struct vertex *t;
 +  int64_t area;
 +  int min_x, max_x, min_y, max_y, x, y, i;
@@ -976,6 +1006,7 @@ index 0000000..a99cef7
 +  struct vertex v[4];               /* in PSX pixels, x from the left of the canvas */
 +  int w, h;
 +  int next, taken;
++  int painting;               /* a painted arena behind everything, see draw_painting() */
 +};
 +
 +#define PRIMS 6000
@@ -1004,9 +1035,24 @@ index 0000000..a99cef7
 +    keep_vram(gpu);
 +}
 +
++/* which of the two pictures a shape is in */
++static int buf_of(const struct prim *p, uint32_t clip)
++{
++  int x = clip & 0x3ff, y = clip >> 10 & 0x1ff;
++  if (p->kind == 0)
++    return p->v[0].y >= 256;
++  to_canvas(&x, &y);
++  return y >= 256;
++}
++
++/* A picture without anything 3D in it (a menu, a painted map) belongs in the middle.
++ * What a game leaves beside it was never meant to be seen. */
++#define SOLID 40
++int solid[2];                       /* polygons at an angle, in each of the two */
++
 +static void remember(const struct prim *p)
 +{
-+  struct list *l = drawn[(regs[3] >> 10 & 0x1ff) >= 256];
++  struct list *l = drawn[buf_of(p, regs[3])];
 +  if (!wide_between || wide_scale < 2)
 +    return;
 +  keep->ok = 0; /* this one may use what was loaded since */
@@ -1056,7 +1102,16 @@ index 0000000..a99cef7
 +{
 +  const struct hd *fine = NULL;
 +  int u0 = 0, v0 = 0, i;
++  struct vertex m[4];
 +
++  if (p->cmd & 4 && p->axis && v[0].u > v[1].u) {
++    /* Mirrored: 31 to 0 starts with all of 31, and 39 to 7 ends with all of 8. */
++    const int all = (v[0].u - v[1].u) % 8 == 7;
++    memcpy(m, v, sizeof(m));
++    m[0].u++; m[2].u++;
++    if (!all) { m[1].u++; m[3].u++; }
++    v = m;
++  }
 +  if (p->cmd & 4 && (st.depth > 1 || (wide_smooth && wide_scale > 1))) {
 +    const struct shot *shot;
 +    int u1 = u0 = v[0].u, v1 = v0 = v[0].v;
@@ -1064,9 +1119,10 @@ index 0000000..a99cef7
 +      u0 = MIN2(u0, v[i].u); u1 = MAX2(u1, v[i].u);
 +      v0 = MIN2(v0, v[i].v); v1 = MAX2(v1, v[i].v);
 +    }
-+    /* Textures are multiples of 8: from 0 to 64 means without the last one. */
-+    if (u1 > u0 && (u1 - u0) % 8 == 0) u1--;
-+    if (v1 > v0 && (v1 - v0) % 8 == 0) v1--;
++    /* Textures are multiples of 8: from 0 to 64 means without the last one. An upright
++     * figure never shows the last one, unless it ends just before a multiple of 8. */
++    if (u1 > u0 && (p->axis ? (u1 - u0) % 8 != 7 : (u1 - u0) % 8 == 0)) u1--;
++    if (v1 > v0 && (p->axis ? (v1 - v0) % 8 != 7 : (v1 - v0) % 8 == 0)) v1--;
 +    shot = shot_of(u0, v0, u1, v1);
 +    if (shot) {
 +      draw_shot(p, v, shot, u0, u1);
@@ -1080,12 +1136,173 @@ index 0000000..a99cef7
 +    draw_triangle(&v[1], &v[3], &v[2], p->cmd, fine, NULL, u0, v0);
 +}
 +
++/* Battles in Grandia are fought in front of a painting: one texture, of which a part is
++ * stretched over the whole screen. The painting goes on beside that part, so more of it
++ * is drawn at the sides, and where it ends its edge is mirrored. The part is u0..u1 and
++ * v0..v1, in 1 / den texels. */
++#define PAINTING 256
++static int empty_column(int u)
++{
++  int v, first = texel(u, 0);
++  for (v = 1; v < PAINTING; v++)
++    if (texel(u, v) != first)
++      return 0;
++  return 1;
++}
++
++static void draw_painting(const struct prim *p, int u0, int v0, int u1, int v1, int den)
++{
++  const int s = wide_scale, w = u1 - u0, h = v1 - v0;
++  const int left = WIDE_SIDE * s, top = (p->v[0].y & ~255) * s + down * s;
++  /* The game draws it twice, the second time half through and a pixel further, to
++   * soften it. A smooth texture does not need that. */
++  const int shift = wide_smooth ? 0 : (p->v[0].x - WIDE_SIDE) * s;
++  const int more = w * WIDE_SIDE / game_w + den; /* what the sides need */
++  const int from = (u0 - more) / den - 1, to = (u1 + more) / den + 1;
++  const int y0 = v0 / den, y1 = MIN2((v1 + den - 1) / den, PAINTING);
++  int part, end = PAINTING;
++
++  /* For a moment at the start its last columns are still empty. */
++  while (end > PAINTING - 16 && empty_column(end - 1))
++    end--;
++  for (part = 0; part < 3; part++) {
++    /* a..b as if the painting had no end, ta..tb is the texture there */
++    int a = part == 0 ? from : part == 1 ? MAX2(from, 0) : end;
++    int b = part == 0 ? 0 : part == 1 ? MIN2(to, end) : to;
++    int ta = part == 0 ? -a : part == 1 ? a : end;
++    int tb = part == 0 ? 0 : part == 1 ? b : 2 * end - b;
++    struct vertex c[4];
++    const struct hd *fine = NULL;
++    int i;
++    if (a >= b)
++      continue;
++    for (i = 0; i < 4; i++) {
++      c[i] = p->v[i];
++      c[i].u = i & 1 ? tb : ta;
++      c[i].v = i & 2 ? y1 : y0;
++      c[i].x = left + shift + (int)((int64_t)((i & 1 ? b : a) * den - u0) * game_w * s / w);
++      c[i].y = top + shift + (int)((int64_t)(c[i].v * den - v0) * lay->h * s / h);
++    }
++    if (wide_smooth && s > 1)
++      fine = hd_get(0, 0, PAINTING - 1, PAINTING - 1); /* once, not for each view */
++    draw_triangle(&c[0], &c[1], &c[2], p->cmd, fine, NULL, 0, 0);
++    draw_triangle(&c[1], &c[3], &c[2], p->cmd, fine, NULL, 0, 0);
++  }
++}
++
++static int is_painting(const struct prim *p)
++{
++  const struct vertex *v = p->v;
++  int x = v[0].x - WIDE_SIDE, y = v[0].y & 255;
++  return lay->second_x && p->axis && p->cmd & 4 && x >= 0 && x <= 1 && y <= 1
++    && v[1].x - v[0].x == game_w && v[2].y - v[0].y == lay->h
++    && v[1].u > v[0].u + 16 && v[2].v > v[0].v + 16 && v[2].u == v[0].u && v[1].v == v[0].v;
++}
++
++static void show_polygon(const struct prim *p)
++{
++  struct vertex c[4];
++  int i;
++  remember(p);
++  memcpy(c, p->v, sizeof(c));
++  for (i = 0; i < p->n; i++) { c[i].x *= wide_scale; c[i].y *= wide_scale; }
++  draw_polygon(p, c);
++}
++
++static int nothing_at(int u, int v0, int v1)
++{
++  const int c = texel(u, v0);
++  if (c & 0x739c) /* brighter than nearly black */
++    return 0;
++  while (++v0 <= v1)
++    if (texel(u, v0) != c)
++      return 0;
++  return 1;
++}
++
++/* Rain and skies in Grandia are rows of large tiles that end just beside the screen.
++ * When such a row is complete its first and last tile are mirrored at the sides.
++ * A sky comes column by column, so a few rows are followed at the same time. */
++#define TILE_ROWS 4
++static void tile_row(const struct prim *p)
++{
++  static struct tiles { struct prim p[8]; int n; } rows[TILE_ROWS]; /* from left to right */
++  static int next;
++  struct tiles *t = NULL;
++  struct prim *row;
++  uint32_t regs_now[8];
++  int i, n, w = p->v[1].x - p->v[0].x, h = p->v[2].y - p->v[0].y, from, to, clut;
++
++  if (!lay->second_x || !p->axis || !(p->cmd & 4) || w < 100 || w >= game_w || h < 100)
++    return;
++  for (i = 0; i < TILE_ROWS && !t; i++)
++    if (rows[i].n && rows[i].n < 8 && rows[i].p[0].cmd == p->cmd
++        && rows[i].p[0].v[0].y == p->v[0].y && rows[i].p[0].v[2].y == p->v[2].y)
++      t = &rows[i];
++  if (!t) {
++    t = &rows[next++ % TILE_ROWS];
++    t->n = 0;
++  }
++  row = t->p; n = t->n;
++  if (n && p->v[1].x == row[0].v[0].x) {
++    memmove(&row[1], &row[0], n * sizeof(row[0]));
++    i = 0;
++  }
++  else {
++    if (n && p->v[0].x != row[n - 1].v[1].x)
++      n = 0;
++    i = n;
++  }
++  row[i] = *p;
++  memcpy(row[i].regs, regs, sizeof(p->regs));
++  row[i].clut = st.clut ? st.clut - vram : 0;
++  t->n = ++n;
++  from = row[0].v[0].x; to = row[n - 1].v[1].x;
++  /* Some end a little inside the screen, where the edge of a television hid it. */
++  if (from > WIDE_SIDE + 12 || to < WIDE_SIDE + game_w - 12)
++    return;
++
++  solid[buf_of(p, regs[3])] += SOLID; /* only scenery is made like this, no menu */
++  memcpy(regs_now, regs, sizeof(regs));
++  clut = st.clut ? st.clut - vram : 0;
++  for (i = 0; i < 2; i++) {
++    struct prim q = row[i ? n - 1 : 0];
++    const int u0 = q.v[0].u, u1 = q.v[1].u, columns = u1 - u0 + 1, wide = q.v[1].x - q.v[0].x;
++    int k, empty = 0, shown;
++    memcpy(regs + 1, q.regs + 1, sizeof(q.regs) - 4);
++    unpack_regs();
++    st.clut = vram + q.clut;
++    /* The painting may end before its tile does. */
++    while (empty < columns - 16 && nothing_at(i ? u1 - empty : u0 + empty, q.v[0].v, q.v[2].v))
++      empty++;
++    if (columns < 16 || (!empty && (i ? to >= wide_w : from <= 0)))
++      continue;
++    shown = wide * (columns - empty) / columns;
++    for (k = 0; k < 4; k += 2) {
++      struct vertex *l = &q.v[k], *r = &q.v[k + 1];
++      if (i) {
++        l->x += shown; r->x = l->x + shown;
++        l->u = u1 - empty; r->u = u0;
++      }
++      else {
++        r->x -= shown; l->x = r->x - shown;
++        l->u = u1; r->u = u0 + empty;
++      }
++    }
++    show_polygon(&q);
++  }
++  memcpy(regs, regs_now, sizeof(regs));
++  unpack_regs();
++  st.clut = vram + clut;
++  t->n = 0;
++}
++
 +static void polygon(int cmd, const uint32_t *p)
 +{
 +  int n = cmd & 8 ? 4 : 3, i;
 +  uint32_t rgb = rd(p);
 +  struct prim pr = { 1, cmd, n };
-+  struct vertex *v = pr.v, c[4];
++  struct vertex *v = pr.v;
 +
 +  for (i = 0; i < n; i++) {
 +    if (i == 0 || cmd & 0x10)
@@ -1109,14 +1326,20 @@ index 0000000..a99cef7
 +   * sides as well. */
 +  if (n == 4 && !(cmd & 4) && v[0].x == v[2].x && v[1].x == v[3].x
 +      && MIN2(v[0].x, v[1].x) <= WIDE_SIDE
-+      && MAX2(v[0].x, v[1].x) >= WIDE_SIDE + WIDE_GAME_W - 1)
++      && MAX2(v[0].x, v[1].x) >= WIDE_SIDE + game_w - 1)
 +    for (i = 0; i < 4; i++)
-+      v[i].x = v[i].x <= WIDE_SIDE ? MIN2(v[i].x, 0) : MAX2(v[i].x, WIDE_W);
++      v[i].x = v[i].x <= WIDE_SIDE ? MIN2(v[i].x, 0) : MAX2(v[i].x, wide_w);
 +  pr.axis = n == 4 && v[0].x == v[2].x && v[1].x == v[3].x && v[0].y == v[1].y;
-+  remember(&pr);
-+  memcpy(c, v, sizeof(c));
-+  for (i = 0; i < n; i++) { c[i].x *= wide_scale; c[i].y *= wide_scale; }
-+  draw_polygon(&pr, c);
++  pr.painting = is_painting(&pr);
++  if (!pr.axis || pr.painting)
++    solid[buf_of(&pr, regs[3])] += pr.painting ? SOLID : 1;
++  if (pr.painting) {
++    remember(&pr);
++    draw_painting(&pr, v[0].u, v[0].v, v[3].u, v[3].v, 1);
++    return;
++  }
++  show_polygon(&pr);
++  tile_row(&pr);
 +}
 +
 +/* --- Boxes and lines ---------------------------------------------------- */
@@ -1124,7 +1347,7 @@ index 0000000..a99cef7
 +/* x and y in canvas pixels, w and h in PSX pixels */
 +static void box(int x, int y, int w, int h, int u, int v, uint32_t rgb, int cmd)
 +{
-+  const int s = wide_scale, stride = WIDE_W * s;
++  const int s = wide_scale, stride = wide_w * s;
 +  int tex = cmd >> 2 & 1, raw = cmd & 1, semi = cmd >> 1 & 1;
 +  int x0 = MAX2(x, st.x0), x1 = MIN2(x + w * s, st.x1);
 +  int y0 = MAX2(y, st.y0), y1 = MIN2(y + h * s, st.y1);
@@ -1186,10 +1409,13 @@ index 0000000..a99cef7
 +    drawn_elsewhere();
 +    return;
 +  }
++  /* Grandia wipes the gap between its two pictures. That was never on the screen. */
++  if (lay->second_x && !(cmd & 4) && x >= game_w)
++    return;
 +  x += WIDE_SIDE;
-+  if (!(cmd & 4) && x <= WIDE_SIDE && x + w >= WIDE_SIDE + WIDE_GAME_W) {
++  if (!(cmd & 4) && x <= WIDE_SIDE && x + w >= WIDE_SIDE + game_w) {
 +    x = 0;
-+    w = WIDE_W;
++    w = wide_w;
 +  }
 +  pr.w = w; pr.h = h;
 +  pr.v[0].x = x; pr.v[0].y = y; pr.v[0].u = uv & 0xff; pr.v[0].v = uv >> 8 & 0xff;
@@ -1237,10 +1463,10 @@ index 0000000..a99cef7
 +  const int s = wide_scale, x = p->v[0].x, y = p->v[0].y + down;
 +  uint32_t c = p->v[0].r << 16 | p->v[0].g << 8 | p->v[0].b;
 +  int x0 = x == 0 ? 0 : x + WIDE_SIDE, i, j;
-+  int x1 = x + p->w >= WIDE_GAME_W ? WIDE_W : x + p->w + WIDE_SIDE;
++  int x1 = x + p->w >= game_w ? wide_w : x + p->w + WIDE_SIDE;
 +
 +  for (j = y * s; j < MIN2(y + p->h, down ? ROWS_ALL : ROWS) * s; j++) {
-+    uint32_t *d = canvas + j * WIDE_W * s;
++    uint32_t *d = canvas + j * wide_w * s;
 +    for (i = x0 * s; i < x1 * s; i++)
 +      d[i] = c;
 +  }
@@ -1249,39 +1475,52 @@ index 0000000..a99cef7
 +static void fill(const uint32_t *p)
 +{
 +  struct prim pr = { 0, 2, 1 };
-+  uint32_t rgb = rd(p), clip = regs[3];
++  uint32_t rgb = rd(p);
++  int i;
 +
 +  pr.v[0].r = rgb & 0xff; pr.v[0].g = rgb >> 8 & 0xff; pr.v[0].b = rgb >> 16 & 0xff;
 +  pr.v[0].x = rd(p + 1) & 0x3f0; pr.v[0].y = rd(p + 1) >> 16 & 0x1ff;
 +  pr.w = ((rd(p + 2) & 0x3ff) + 15) & ~15; pr.h = rd(p + 2) >> 16 & 0x1ff;
-+  if (pr.v[0].x >= WIDE_GAME_W) {
-+    if (pr.w && pr.h) touched(pr.v[0].x, pr.v[0].y, pr.w, pr.h);
++  if (!lay->second_x) {
++    if (pr.v[0].x < game_w) {
++      remember(&pr);
++      draw_fill(&pr);
++    }
++    else if (pr.w && pr.h)
++      touched(pr.v[0].x, pr.v[0].y, pr.w, pr.h);
 +    return;
 +  }
-+  regs[3] = pr.v[0].y << 10; /* a fill ignores the clip area; this picks the list */
-+  remember(&pr);
-+  regs[3] = clip;
-+  draw_fill(&pr);
++  if (pr.w && pr.h)
++    touched(pr.v[0].x, pr.v[0].y, pr.w, pr.h);
++  for (i = 0; i < 2 && pr.v[0].y < 256; i++) { /* it may cover both pictures */
++    struct prim part = pr;
++    int x0 = MAX2(pr.v[0].x - i * lay->second_x, 0);
++    int x1 = MIN2(pr.v[0].x + pr.w - i * lay->second_x, game_w);
++    if (x0 >= x1) continue;
++    part.v[0].x = x0; part.w = x1 - x0;
++    part.h = MIN2(pr.h, 256 - pr.v[0].y);
++    part.v[0].y += i * 256;
++    remember(&part);
++    draw_fill(&part);
++  }
 +}
 +
-+/* VRAM was changed directly: a picture was loaded or copied. */
-+void wide_written(struct psx_gpu *gpu, int x, int y, int w, int h)
++/* x and y on the canvas, from_x and from_y in VRAM */
++static void written(struct psx_gpu *gpu, int x, int y, int w, int h, int from_x, int from_y)
 +{
 +  const int s = wide_scale;
-+  int i, j, x1 = MIN2(x + w, WIDE_GAME_W);
++  int i, j, x1 = MIN2(x + w, game_w);
 +
-+  if (s && w > 0 && h > 0)
-+    touched(x, y, w, h);
 +  /* a picture that did not come from drawing (a pixel or two do not matter) */
-+  if (x < WIDE_GAME_W && w * h > 16) {
++  if (x < game_w && w * h > 16) {
 +    if (y < 256) drawn[0]->plain = 1;
 +    if (y + h > 256) drawn[1]->plain = 1;
 +  }
-+  if (!s || x >= WIDE_GAME_W || gpu->status & PSX_GPU_STATUS_RGB24)
++  if (!s || x >= game_w || gpu->status & PSX_GPU_STATUS_RGB24)
 +    return;
 +  for (j = y * s; j < MIN2(y + h, ROWS) * s; j++) {
-+    const uint16_t *src = gpu->vram + j / s * 1024;
-+    uint32_t *d = canvas + j * WIDE_W * s;
++    const uint16_t *src = gpu->vram + (j / s - y + from_y) * 1024 + from_x - x;
++    uint32_t *d = canvas + j * wide_w * s;
 +    for (i = (x + WIDE_SIDE) * s; i < (x1 + WIDE_SIDE) * s; i++) {
 +      uint16_t t = LE16TOH(src[i / s - WIDE_SIDE]);
 +      int r = t & 0x1f, g = t >> 5 & 0x1f, b = t >> 10 & 0x1f;
@@ -1289,10 +1528,28 @@ index 0000000..a99cef7
 +        | (t & 0x8000 ? MASKED : 0);
 +    }
 +    /* A picture as wide as the screen has nothing beside it. */
-+    if (x == 0 && x1 == WIDE_GAME_W) {
++    if (x == 0 && x1 == game_w) {
 +      memset(d, 0, WIDE_SIDE * s * 4);
-+      memset(d + (WIDE_SIDE + WIDE_GAME_W) * s, 0, WIDE_SIDE * s * 4);
++      memset(d + (WIDE_SIDE + game_w) * s, 0, WIDE_SIDE * s * 4);
 +    }
++  }
++}
++
++/* VRAM was changed directly: a picture was loaded or copied. */
++void wide_written(struct psx_gpu *gpu, int x, int y, int w, int h)
++{
++  int i;
++
++  if (wide_scale && w > 0 && h > 0)
++    touched(x, y, w, h);
++  if (!lay->second_x) {
++    written(gpu, x, y, w, h, x, y);
++    return;
++  }
++  for (i = 0; i < 2 && y < 256; i++) {
++    int from = i * lay->second_x, x0 = MAX2(x, from), x1 = MIN2(x + w, from + game_w);
++    if (x0 < x1)
++      written(gpu, x0 - from, y + i * 256, x1 - x0, MIN2(h, 256 - y), x0, y);
 +  }
 +}
 +
@@ -1325,9 +1582,6 @@ index 0000000..a99cef7
 +  return h ^ h >> 15;
 +}
 +
-+static int buf_of(const struct prim *p) { return p->kind == 0 ? p->v[0].y >= 256
-+  : (p->regs[3] >> 10 & 0x1ff) >= 256; }
-+
 +/* the largest distance of a corner from where it is expected */
 +static int apart(const struct prim *a, const struct prim *b, int gx, int gy, int dy)
 +{
@@ -1351,7 +1605,7 @@ index 0000000..a99cef7
 +
 +  if (!is->n || !was->n)
 +    return 0;
-+  dy = (buf_of(&is->p[0]) - buf_of(&was->p[0])) * 256;
++  dy = (buf_of(&is->p[0], is->p[0].regs[3]) - buf_of(&was->p[0], was->p[0].regs[3])) * 256;
 +  memset(head, -1, sizeof(head));
 +  for (i = was->n - 1; i >= 0; i--) {
 +    uint32_t h = kind_of(&was->p[i]);
@@ -1377,6 +1631,23 @@ index 0000000..a99cef7
 +  if (n) {
 +    qsort(mx, n, sizeof(*mx), cmp_int); qsort(my, n, sizeof(*my), cmp_int);
 +    gx = mx[n / 2]; gy = my[n / 2];
++  }
++  /* The painting behind a battle shows another part of itself. */
++  for (i = 0, k = 0; i < is->n; i++) {
++    const struct vertex *a = is->p[i].v, *b;
++    if (!is->p[i].painting)
++      continue;
++    while (k < was->n && !was->p[k].painting) k++;
++    if (k == was->n)
++      break;
++    b = was->p[k].v;
++    if (is->p[i].clut == was->p[k].clut && is->p[i].cmd == was->p[k].cmd
++        && MAX2(abs(a[0].u - b[0].u), abs(a[3].u - b[3].u)) < 24
++        && MAX2(abs(a[0].v - b[0].v), abs(a[3].v - b[3].v)) < 24) {
++      partner[i] = k;
++      was->p[k].taken = 1;
++    }
++    k++;
 +  }
 +  /* First what did not move or moved with the scene, then the rest. */
 +  for (pass = 0; pass < 2; pass++)
@@ -1442,11 +1713,11 @@ index 0000000..a99cef7
 +  const int s = wide_scale;
 +  const uint16_t *vram_now = vram;
 +  uint32_t regs_now[8];
-+  int i, k, buf = is->n ? buf_of(&is->p[0]) * 256 : 0, dy;
++  int i, k, buf = is->n ? buf_of(&is->p[0], is->p[0].regs[3]) * 256 : 0, dy;
 +
 +  if (old->ok) { vram = old->vram; gens_now = (uint32_t (*)[64])old->gens; }
 +  memcpy(regs_now, regs, sizeof(regs));
-+  dy = was->n ? buf - buf_of(&was->p[0]) * 256 : 0;
++  dy = was->n ? buf - buf_of(&was->p[0], was->p[0].regs[3]) * 256 : 0;
 +  memset(corners, 0, sizeof(corners));
 +  for (i = 0; i < is->n; i++) {
 +    const struct prim *p = &is->p[i];
@@ -1471,6 +1742,12 @@ index 0000000..a99cef7
 +    unpack_regs();
 +    st.clut = vram + p->clut;
 +    if (p->kind == 0) { draw_fill(p); continue; }
++    if (p->painting) {
++      #define BETWEEN(c) (o->v c * (den - num) + p->v c * num)
++      draw_painting(p, BETWEEN([0].u), BETWEEN([0].v), BETWEEN([3].u), BETWEEN([3].v), den);
++      #undef BETWEEN
++      continue;
++    }
 +    if (p->kind == 2) { draw_line(p); continue; }
 +    /* A figure whose picture has another size now: only move it, by its feet. */
 +    int feet_x = 0, feet_y = 0;
@@ -1505,6 +1782,7 @@ index 0000000..a99cef7
 +}
 +
 +static struct list *is, *was;
++static int in_front;
 +static struct kept *then = &kept[1];  /* VRAM as it was for `is` */
 +
 +/* The game shows its other frame buffer. Now is the time to draw the first picture
@@ -1512,8 +1790,14 @@ index 0000000..a99cef7
 + * textures. */
 +void wide_flip(struct psx_gpu *gpu)
 +{
-+  int buf = gpu->screen.src_y >= 256;
++  int x = gpu->screen.src_x, buf = gpu->screen.src_y;
 +
++  to_canvas(&x, &buf);
++  buf = buf >= 256;
++  if (buf != in_front) {
++    in_front = buf;
++    solid[!buf] = 0;
++  }
 +  if (!wide_between || wide_scale < 2 || buf == shown)
 +    return;
 +  vram = gpu->vram;
@@ -1611,9 +1895,34 @@ index 0000000..a99cef7
 +  at[1] = HTOLE32(-angle);
 +}
 +
++/* Grandia: slti register, corner, limit; then a branch. The limits are -152 and 152,
++ * in some places in half pixels: -304 (or -303) and 304 (or 305). It makes x wider by
++ * 7/6 after this, so 210 covers the sides. The left one always comes first; the right
++ * one alone may be something else. */
++static attr_always_inline void patch_limit(uint32_t *at, int i, int on, int *left)
++{
++  static const short limits[][2] = { { -152, -210 }, { -304, -420 }, { -303, -419 },
++    { 152, 210 }, { 304, 420 }, { 305, 421 } };
++  const uint32_t code = LE32TOH(at[0]);
++  const int limit = (int16_t)code;
++  int k;
++
++  for (k = 0; k < 6; k++) {
++    if (limit != limits[k][0] && limit != limits[k][1])
++      continue;
++    if (k < 3 && (LE32TOH(at[1]) >> 27) != 2) /* beq, bne */
++      return;
++    if (k >= 3 && i - *left > 40)
++      return;
++    *left = i;
++    at[0] = HTOLE32((code & 0xffff0000) | (uint16_t)limits[k][on]);
++    return;
++  }
++}
++
 +void wide_patch(uint32_t *ram)
 +{
-+  static int next, was_on;
++  static int next, was_on, left;
 +  const int on = wide_scale != 0;
 +  int i, end;
 +
@@ -1623,6 +1932,14 @@ index 0000000..a99cef7
 +  else if (!was_on || !--was_on)
 +    return;
 +  end = MIN2(next + SEARCH, RAM_WORDS - 3);
++  if (next == 0)
++    left = -1000;
++  if (lay->mode == 1)
++    for (i = next; i < end; i++) {
++      if ((LE32TOH(ram[i]) & 0xfc000000) == 0x28000000)
++        patch_limit(ram + i, i, on, &left);
++    }
++  else
 +  for (i = next; i < end; i++) {
 +    uint32_t w = LE32TOH(ram[i]);
 +    if ((w & 0xfc1fff00) == 0x24020000)
@@ -1635,10 +1952,37 @@ index 0000000..a99cef7
 +
 +/* --- Entry points ------------------------------------------------------- */
 +
++static int mode_of(const struct psx_gpu *gpu)
++{
++  int mode = gpu->status >> 16 & 7;
++  return mode & 1 ? 1 : mode;
++}
++
++/* The screen mode says which game this is, as far as that matters here. */
++static void check_layout(struct psx_gpu *gpu)
++{
++  unsigned i;
++
++  if (mode_of(gpu) == lay->mode || gpu->status & PSX_GPU_STATUS_RGB24)
++    return;
++  for (i = 0; i < sizeof(layouts) / sizeof(layouts[0]); i++)
++    if (mode_of(gpu) == layouts[i].mode) {
++      lay = &layouts[i];
++      game_w = lay->w;
++      wide_w = game_w + 2 * WIDE_SIDE;
++      clear_shots();
++      wide_set_between(wide_between);
++      wide_written(gpu, 0, 0, 1024, 512);
++      return;
++    }
++}
++
 +void wide_before(struct psx_gpu *gpu)
 +{
-+  if (wide_scale)
-+    memcpy(regs, gpu->ex_regs, sizeof(regs));
++  if (!wide_scale)
++    return;
++  check_layout(gpu);
++  memcpy(regs, gpu->ex_regs, sizeof(regs));
 +}
 +
 +void wide_commands(struct psx_gpu *gpu, const uint32_t *list, int count)
@@ -1699,20 +2043,30 @@ index 0000000..a99cef7
 +int wide_get(struct psx_gpu *gpu, struct wide_picture *out)
 +{
 +  const struct psx_gpu_screen *sc = &gpu->screen;
-+  int s = wide_scale;
++  int s = wide_scale, x = sc->src_x, y = sc->src_y;
 +
-+  if (!s || gpu->status & PSX_GPU_STATUS_RGB24 || sc->hres != WIDE_GAME_W
-+      || sc->src_x != 0 || sc->vres > 256 || sc->src_y + sc->h > ROWS)
++  if (!s || gpu->status & PSX_GPU_STATUS_RGB24 || mode_of(gpu) != lay->mode
++      || !to_canvas(&x, &y) || x != 0 || sc->vres > 256 || y + sc->h > ROWS)
 +    return 0;
-+  out->pixels = canvas + (between_on ? ROWS + (sc->src_y & 255) : sc->src_y) * s * WIDE_W * s;
-+  out->w = WIDE_W * s;
-+  out->h = sc->h * s;
-+  out->stride = WIDE_W * s;
++  if (lay->second_x && solid[y >= 256] < SOLID) {
++    uint32_t *d = canvas + (between_on ? ROWS + (y & 255) : y) * s * wide_w * s;
++    int i;
++    for (i = 0; i < lay->h * s; i++, d += wide_w * s) {
++      memset(d, 0, WIDE_SIDE * s * 4);
++      memset(d + (WIDE_SIDE + game_w) * s, 0, WIDE_SIDE * s * 4);
++    }
++  }
++  out->pixels = canvas + (between_on ? ROWS + (y & 255) : y) * s * wide_w * s;
++  out->w = wide_w * s;
++  out->h = (lay->h ? lay->h : sc->h) * s;
++  out->rows = lay->h * s;
++  out->aspect = wide_w * lay->pixel / (lay->h ? lay->h : 240);
++  out->stride = wide_w * s;
 +  return 1;
 +}
 diff --git a/plugins/gpulib/wide.h b/plugins/gpulib/wide.h
 new file mode 100644
-index 0000000..6218cb5
+index 0000000..d3339aa
 --- /dev/null
 +++ b/plugins/gpulib/wide.h
 @@ -0,0 +1,41 @@
@@ -1727,14 +2081,14 @@ index 0000000..6218cb5
 +
 +#include "gpu.h"
 +
-+#define WIDE_GAME_W 320
-+#define WIDE_SIDE   64                              /* extra columns on each side */
-+#define WIDE_W      (WIDE_GAME_W + 2 * WIDE_SIDE)   /* a little more than 16:9 */
++#define WIDE_SIDE   64          /* extra columns on each side */
 +#define WIDE_MAX_SCALE 4
 +
 +struct wide_picture {
 +  const uint32_t *pixels; /* xrgb8888 */
 +  int w, h, stride;       /* in pixels */
++  int rows;               /* of the whole screen, 0: as the game says */
++  float aspect;
 +};
 +
 +extern int wide_scale; /* 0: off, 1-4: how many times the PSX resolution */

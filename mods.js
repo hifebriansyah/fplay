@@ -8,10 +8,14 @@
 // more picture between every two of the game, for 60 a second.
 //
 // That picture is always a little wider than 16:9. The page cuts off the sides, down
-// to 16:9, 4:3 or the shape of the window. Nothing is ever stretched.
+// to 16:9, 4:3 or the shape of the window. Nothing is ever stretched. `drawn` is the
+// shape (width / height) of what the core draws, `original` of the game's own screen;
+// both as in the core.
 
 const GAMES = [
-  { title: /^thousand arms\b/i, system: "ps1", widescreen: { sharp: "3x", between: true } },
+  { title: /^thousand arms\b/i, system: "ps1", widescreen: { sharp: "3x", between: true, drawn: 448 / 240, original: 4 / 3 } },
+  // 352 x 224 pixels, 64 more on each side, each 7/8 as wide as it is high
+  { title: /^grandia\b/i, system: "ps1", widescreen: { sharp: "3x", between: true, drawn: (480 * 7) / 8 / 224, original: (352 * 7) / 8 / 224 } },
 ];
 
 const OPTION = "pcsx_rearmed_widescreen";
@@ -19,13 +23,12 @@ const BETWEEN = "pcsx_rearmed_widescreen_between";
 const SMOOTH = "pcsx_rearmed_widescreen_smooth";
 const SHARPEST = "4x"; // as fine as those textures, so none of their pixels are left out
 const CHOICE = "fplay:shape";
-const DRAWN = 448 / 240, NARROWEST = 4 / 3; // width / height; DRAWN as in the core
 
 // What the button goes through. "Full" is the shape of the screen, or the window.
 const SHAPES = [
-  { name: "Full", title: "Fill the screen", ratio: (width, height) => Math.min(DRAWN, Math.max(NARROWEST, width / height)) },
+  { name: "Full", title: "Fill the screen", ratio: ({ drawn, original }, width, height) => Math.min(drawn, Math.max(original, width / height)) },
   { name: "16:9", title: "Widescreen, 16:9", ratio: () => 16 / 9 },
-  { name: "4:3", title: "As on the PlayStation, 4:3", ratio: () => NARROWEST },
+  { name: "4:3", title: "As on the PlayStation, 4:3", ratio: ({ original }) => original },
 ];
 
 export class Mods {
@@ -86,9 +89,10 @@ export class Mods {
     const { canvas } = EJS_emulator;
     const { clientWidth: width, clientHeight: height } = canvas.parentElement;
     if (!width || !height) return;
-    const ratio = shape.ratio(width, height);
+    const { widescreen } = this.game;
+    const ratio = shape.ratio(widescreen, width, height);
     const h = Math.min(height, Math.round(width / ratio));
-    const w = Math.round(h * DRAWN);
+    const w = Math.round(h * widescreen.drawn);
     const cut = Math.max(0, (w - h * ratio) / 2);
     Object.assign(canvas.style, {
       position: "absolute",

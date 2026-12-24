@@ -32,7 +32,19 @@ show there. `wide_patch` in `wide.c` changes the code in the game's memory that 
 this, and changes it back when widescreen is off. The disc is never changed. A game can
 have several copies of that code: Thousand Arms loads another one for the world map. So
 it is searched for by its instructions, all the time, and not at fixed addresses. To add
-a game: find its checks, add how to recognise them, build, and add the game to `mods.js`.
+a game: find its checks, add how to recognise them, build, and add the game to `mods.js`,
+with the shape of its picture.
+
+A game is told by its screen mode, in `layouts` in `wide.c`: how large its picture is,
+where the second one lies in video memory, and how wide a pixel is. Thousand Arms has
+320 x 240 pixels and the second picture below the first. Grandia has 352 x 224 and the
+second one beside the first. For Grandia only:
+
+- A picture with few shapes at an angle (`SOLID`) is a menu or a map: its sides stay black.
+- A battle arena is a painting of which a part fills the screen. More of it is drawn at
+  the sides, and mirrored where it ends (`draw_painting`).
+- Rain, skies and painted walls are rows of large tiles. The first and the last tile are
+  mirrored at the sides (`tile_row`).
 
 **Licence.** The core is GPL-2.0 and the RetroArch frontend GPL-3.0. Their source is
 at the commits in `build.sh`; the patch is under the same licence as the core.

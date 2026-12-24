@@ -92,13 +92,14 @@ while playing.
 ## Widescreen
 
 Games fplay has a mod for get a second round button, for the shape of the picture. Now
-that is **Thousand Arms**. The button goes through:
+those are **Thousand Arms** and **Grandia**. The button goes through:
 
 - **Full**: fills the window, or the whole screen in full screen. On a Mac with a notch
   that is the part below it, which is all macOS gives a browser. Works for every shape
   from 4:3 to a little wider than 16:9; beyond that there are black bars.
 - **16:9**
-- **4:3**: what the PS1 showed, with the finer picture below.
+- **4:3**: what the PS1 showed, with the finer picture below. In Grandia a little wider,
+  1.38:1, so nothing is cut off.
 
 How it looks:
 
@@ -115,7 +116,9 @@ How it looks:
 
 The disc is not changed, and saves work with and without it. How it works and how to
 add a game: [cores/README.md](cores/README.md). Known: at the castle gate the sky is
-a picture as wide as a PS1 screen, so there is plain blue beside it.
+a picture as wide as a PS1 screen, so there is plain blue beside it. In Grandia, battle
+arenas, skies and some walls are paintings; where one ends, its edge is mirrored. Rooms
+that are built only as wide as a PS1 screen end in black, as the game made them.
 
 ## Cheats
 
