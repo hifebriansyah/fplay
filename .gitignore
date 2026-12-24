@@ -7,7 +7,7 @@
 /bios/
 /saves/
 # Never commit games or BIOS files, wherever they are. testdata/ is generated.
-/38805/
+/games/
 *.bin
 *.cue
 *.iso
@@ -15,4 +15,7 @@
 *.cso
 *.chd
 *.pbp
+*.7z
+*.zip
+*.rar
 !/testdata/*.chd
