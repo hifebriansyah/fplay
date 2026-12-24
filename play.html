@@ -191,9 +191,9 @@
     // --- Start -------------------------------------------------------------
 
     function explainIsolation() {
-      const local = `http://localhost:3006/play${location.search}`;
+      const local = `http://localhost:${location.port}/play${location.search}`;
       const command = document.createElement("code");
-      command.textContent = `ssh -N -L 3006:localhost:3006 mf@${location.hostname}`;
+      command.textContent = `ssh -N -L ${location.port}:localhost:${location.port} mf@${location.hostname}`;
       const link = document.createElement("a");
       link.href = link.textContent = local;
       message.replaceChildren("PSP games need a secure page, so they only run over localhost.\nRun this on your computer:\n", command, "\nthen open\n", link);

@@ -106,8 +106,8 @@
       }
       if (system === "psp" && !crossOriginIsolated) {
         return [make("p", "note", icon("alert"), make("span", "",
-          "PSP games only run over localhost. Run ", code(`ssh -N -L 3006:localhost:3006 mf@${location.hostname}`),
-          " on this computer, then open ", code("http://localhost:3006"), "."))];
+          "PSP games only run over localhost. Run ", code(`ssh -N -L ${location.port}:localhost:${location.port} mf@${location.hostname}`),
+          " on this computer, then open ", code(`http://localhost:${location.port}`), "."))];
       }
       return [];
     }

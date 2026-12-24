@@ -6,3 +6,13 @@
 /roms/
 /bios/
 /saves/
+# Never commit games or BIOS files, wherever they are. testdata/ is generated.
+/38805/
+*.bin
+*.cue
+*.iso
+*.img
+*.cso
+*.chd
+*.pbp
+!/testdata/*.chd

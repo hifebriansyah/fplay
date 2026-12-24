@@ -35,6 +35,8 @@ scp "Game.chd" mf@mf-asus.local:fplay/roms/ps1/
 ```
 
 Subfolders are fine. A PS1 `.bin` that is part of a `.cue` is not listed on its own.
+If you rename a `.bin`, change its name in the `.cue` too: the list shows which
+file a `.cue` is missing.
 
 **BIOS:** use your own dump, named as usual: `scph1001.bin` or `scph5501.bin`
 (US), `scph5502.bin` (Europe), `scph5500.bin` (Japan). The emulator picks one by
