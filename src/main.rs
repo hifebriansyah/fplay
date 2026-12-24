@@ -476,7 +476,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (listener, idle) = match systemd_socket()? {
         Some(listener) => (listener, idle),
         None => {
-            let addr = env::var("FPLAY_ADDR").unwrap_or_else(|_| "127.0.0.1:3006".into());
+            let addr = env::var("FPLAY_ADDR").unwrap_or_else(|_| "127.0.0.1:3003".into());
             println!("fplay: http://{addr}");
             (TcpListener::bind(addr).await?, None)
         }

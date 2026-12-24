@@ -8,15 +8,15 @@ There is no login. Keep it on a trusted network.
 
 ## Open it
 
-- **PS1:** <http://mf-asus.local:3006>, from any device on the network.
+- **PS1:** <http://mf-asus.local:3003>, from any device on the network.
 - **PSP:** the PSP emulator needs `SharedArrayBuffer`, which browsers only allow
   on HTTPS or localhost. Make a tunnel on the computer you play on:
 
   ```sh
-  ssh -N -L 3006:localhost:3006 mf@mf-asus.local
+  ssh -N -L 3003:localhost:3003 mf@mf-asus.local
   ```
 
-  Then open <http://localhost:3006> in Chrome, Edge or Firefox. PS1 works there
+  Then open <http://localhost:3003> in Chrome, Edge or Firefox. PS1 works there
   too. The browser counts it as another site than `mf-asus.local`, but both use
   the saves on the server.
 
@@ -50,6 +50,18 @@ named `scph5500.bin`, `scph5501.bin` or `scph5502.bin`, matching the game's regi
 **Games on several discs:** each disc is its own entry. If the names differ only
 in `(Disc 1)`, `(Disc 2)`, they share a memory card. Save, go back, and start the
 next disc.
+
+## Smooth picture
+
+The round button at the top right of the player switches a filter that rounds the
+stair-steps on edges (SABR). It is on at first, and the choice counts for every game
+in that browser. For another look, choose a shader in the settings menu: the
+button then switches that one.
+
+The filter works on the finished picture, so it adds no detail. Drawing PS1 games in
+a higher resolution needs `mednafen_psx_hw` and its BIOS. Raising the PSP's internal
+resolution made no visible difference in our test, and froze the game when changed
+while playing.
 
 ## Make images smaller
 
@@ -101,7 +113,7 @@ disk space, but not download time or browser RAM.
 
 ## RAM
 
-systemd listens on port 3006 and starts the server when a browser connects. The
+systemd listens on port 3003 and starts the server when a browser connects. The
 server stops after 5 minutes without requests, so it uses no RAM when nobody plays.
 
 Measured on mf-asus: 3.7 MB (RSS) after starting, 4.2 MB after sending a 600 MB
@@ -128,7 +140,7 @@ Needs Rust 1.93 or newer.
 
 ```sh
 ./vendor.sh   # EmulatorJS files, 25 MB
-cargo run     # http://127.0.0.1:3006, with roms/, bios/ and saves/ in this folder
+cargo run     # http://127.0.0.1:3003, with roms/, bios/ and saves/ in this folder
 cargo test
 ```
 
@@ -146,5 +158,5 @@ cargo test
 | Variable | Default | |
 |---|---|---|
 | `FPLAY_ROOT` | `.` | Folder with `vendor`, `roms`, `bios` and `saves` |
-| `FPLAY_ADDR` | `127.0.0.1:3006` | Address, when not started by systemd |
+| `FPLAY_ADDR` | `127.0.0.1:3003` | Address, when not started by systemd |
 | `FPLAY_IDLE_SECONDS` | never | Stop after this many quiet seconds, only under systemd |

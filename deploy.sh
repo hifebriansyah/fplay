@@ -8,7 +8,7 @@
 #   ssh mf@mf-asus.local '~/fplay/deploy.sh'
 set -euo pipefail
 
-URL=${FPLAY_URL:-http://127.0.0.1:3006}
+URL=${FPLAY_URL:-http://127.0.0.1:3003}
 BIN=$HOME/.local/bin/fplay
 UNITS=$HOME/.config/systemd/user
 export PATH="$HOME/.cargo/bin:$PATH"

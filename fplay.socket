@@ -2,7 +2,7 @@
 Description=fplay, starts the server when a browser connects
 
 [Socket]
-ListenStream=3006
+ListenStream=3003
 
 [Install]
 WantedBy=sockets.target

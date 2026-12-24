@@ -12,13 +12,18 @@
     #stage { position: fixed; inset: 0; }
     #message { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; line-height: 1.6; white-space: pre-line; pointer-events: none; }
     #message:empty { display: none; }
-    #back {
-      position: fixed; z-index: 10; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
-      display: grid; place-content: center; width: 44px; height: 44px; border-radius: 50%;
-      background: #18171ccc; color: inherit; opacity: .7;
+    #back, #filter {
+      position: fixed; z-index: 10; top: max(12px, env(safe-area-inset-top));
+      display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+      background: #18171ccc; color: inherit; opacity: .7; cursor: pointer;
     }
-    #back:hover, #back:focus-visible { opacity: 1; }
-    #back svg { width: 20px; height: 20px; }
+    #back { left: max(12px, env(safe-area-inset-left)); }
+    #filter { right: max(12px, env(safe-area-inset-right)); }
+    @media (any-pointer: coarse) { #filter { right: calc(56px + env(safe-area-inset-right)); } } /* next to the touch menu icon */
+    #filter[aria-pressed="true"] { background: #6366f1; }
+    #filter[hidden] { display: none; }
+    #back:hover, #back:focus-visible, #filter:hover, #filter:focus-visible { opacity: 1; }
+    #back svg, #filter svg { width: 20px; height: 20px; }
     a { color: #a5b4fc; pointer-events: auto; }
     code { padding: 2px 6px; background: #222028; border-radius: 5px; user-select: all; pointer-events: auto; }
   </style>
@@ -30,6 +35,10 @@
     <!-- Lucide arrow-left (ISC) -->
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
   </a>
+  <button id="filter" type="button" aria-label="Smooth picture" title="Smooth picture" aria-pressed="false" hidden>
+    <!-- Lucide sparkles (ISC) -->
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>
+  </button>
 
   <script type="module">
     const SAVES = "/data/saves/"; // where EmulatorJS keeps saves, backed by IndexedDB
@@ -188,6 +197,28 @@
       };
     }
 
+    // --- Picture -----------------------------------------------------------
+
+    /** Smooths the pixels, with a button to switch it. The choice counts for every game in this browser. */
+    function useFilter() {
+      const OFF = "disabled";
+      const button = document.querySelector("#filter");
+      let last = "sabr"; // follows edges, so it rounds the steps without blurring
+      const enable = EJS_emulator.enableShader.bind(EJS_emulator);
+      // The button and the settings menu both end up here.
+      EJS_emulator.enableShader = (name) => {
+        enable(name);
+        if (name !== OFF) last = name;
+        localStorage.setItem("fplay:filter", name);
+        button.setAttribute("aria-pressed", name !== OFF);
+      };
+      const set = (name) => EJS_emulator.changeSettingOption("shader", name);
+      set(localStorage.getItem("fplay:filter") ?? last);
+      button.addEventListener("mousedown", (event) => event.preventDefault()); // keep the keyboard on the game
+      button.addEventListener("click", () => set(button.getAttribute("aria-pressed") === "true" ? OFF : last));
+      button.hidden = false;
+    }
+
     // --- Start -------------------------------------------------------------
 
     function explainIsolation() {
@@ -252,6 +283,7 @@
           // On leaving, EmulatorJS 4.2.3 unmounts the save folder while a sync is
           // still queued, which then empties this browser's copy of the saves.
           EJS_emulator.functions.exit = [() => EJS_emulator.gameManager.functions.saveSaveFiles()];
+          useFilter();
           try {
             await saves.restore();
           } catch (error) {
