@@ -166,12 +166,18 @@ async fn stays_inside_its_folders() {
 #[tokio::test]
 async fn serves_the_scripts() {
     let dir = Dir::new("scripts");
-    for url in ["/disc.js", "/states.js", "/mods.js", "/cheats.js"] {
+    for url in [
+        "/disc.js",
+        "/states.js",
+        "/mods.js",
+        "/filters.js",
+        "/cheats.js",
+    ] {
         let (status, headers, body) = dir.get(url).await;
         assert_eq!(status, 200, "{url}");
         let kind = headers["content-type"].to_str().unwrap();
         assert!(kind.starts_with("text/javascript"), "{url}: {kind}");
-        assert!(body.contains("export class"), "{url}");
+        assert!(body.contains("export "), "{url}");
     }
 }
 

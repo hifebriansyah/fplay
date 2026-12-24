@@ -70,14 +70,21 @@ The browser keeps the last three PS1 games, also half downloaded ones, so the ne
 start continues there. The code is in `disc.js`. PSP games still download completely
 before they start.
 
-## Smooth picture
+## Smooth or sharp picture
 
-The round button at the top right of the player switches a filter that rounds the
-stair-steps on edges (SABR). It is on at first, and the choice counts for every game
-in that browser. For another look, choose a shader in the settings menu: the
-button then switches that one.
+The round button at the top right of the player goes through three looks. The choice
+counts for every game in that browser.
 
-The filter works on the finished picture, so it adds no detail. Drawing PS1 games in
+- **Smooth** (sparkles), on at first: rounds the stair-steps on edges (SABR). Its edges
+  are soft, more so on a large screen.
+- **Sharp HD** (HD): rounds them too, but an edge is only one pixel of the screen wide,
+  and shades of nearly the same colour flow into each other. The code is in `filters.js`.
+- **Original pixels**
+
+For another look, choose a shader in the settings menu: the button then has that one in
+the place of Smooth.
+
+Both filters work on the finished picture, so they add no detail. Drawing PS1 games in
 a higher resolution needs `mednafen_psx_hw` and its BIOS. Raising the PSP's internal
 resolution made no visible difference in our test, and froze the game when changed
 while playing.
@@ -97,9 +104,11 @@ How it looks:
 
 - 3D scenes show more on the left and the right. Nothing is stretched.
 - Menus, text boxes and videos keep their 4:3 layout.
-- 3D is drawn three times as fine as on a PS1. The smooth picture button then also
-  rounds the edges in characters, text and textures before they are drawn, so both
-  are sharp.
+- 3D is drawn three times as fine as on a PS1. Smooth and Sharp HD also round the
+  edges in characters, text and textures before they are drawn.
+- Sharp HD draws four times as fine, as fine as those textures. At three times, every
+  fourth of their pixels is left out, which makes the strokes of letters uneven. It
+  needs about a fifth more computing power.
 - The game makes 30 pictures a second. The player draws one more between every two,
   with everything halfway, for 60. The game runs at its own speed, and the picture is
   1/60 second later. The settings menu can turn this off.

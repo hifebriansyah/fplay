@@ -500,6 +500,10 @@ fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
         )
         .route("/mods.js", get(async || script(include_str!("../mods.js"))))
         .route(
+            "/filters.js",
+            get(async || script(include_str!("../filters.js"))),
+        )
+        .route(
             "/cheats.js",
             get(async || script(include_str!("../cheats.js"))),
         )

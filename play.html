@@ -23,6 +23,7 @@
     @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
     @media (prefers-reduced-motion: reduce) { #loader.busy .bar div { animation: none; width: 100%; opacity: .4; } }
     #stage .ejs_loading_text:not(.ejs_error_text) { display: none; } /* #loader shows this instead */
+    #stage .ejs_message { top: max(12px, env(safe-area-inset-top)); left: calc(56px + max(12px, env(safe-area-inset-left))); color: inherit; } /* beside the back button, not under it */
     #back, #filter, #shape {
       position: fixed; z-index: 10; top: max(12px, env(safe-area-inset-top));
       display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
@@ -41,8 +42,9 @@
     #shape { right: calc(52px + max(12px, env(safe-area-inset-right))); }
     @media (any-pointer: coarse) { #filter, #ring { right: calc(56px + env(safe-area-inset-right)); } } /* next to the touch menu icon */
     @media (any-pointer: coarse) { #shape { right: calc(108px + env(safe-area-inset-right)); } }
-    #filter[aria-pressed="true"] { background: #6366f1; }
-    #shape { font: 600 12px/1 system-ui, sans-serif; }
+    #filter.on { background: #6366f1; }
+    #filter:not(.sharp) span, #filter.sharp svg { display: none; }
+    #filter, #shape { font: 600 12px/1 system-ui, sans-serif; }
     #filter[hidden], #shape[hidden] { display: none; }
     #back:hover, #back:focus-visible, #filter:hover, #filter:focus-visible, #shape:hover, #shape:focus-visible { opacity: 1; }
     #back svg, #filter svg { width: 20px; height: 20px; }
@@ -114,9 +116,10 @@
     <!-- Lucide arrow-left (ISC) -->
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
   </a>
-  <button id="filter" type="button" aria-label="Smooth picture" title="Smooth picture" aria-pressed="false" hidden>
+  <button id="filter" type="button" hidden>
     <!-- Lucide sparkles (ISC) -->
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>
+    <span>HD</span>
   </button>
   <button id="shape" type="button" hidden></button>
   <div id="ring" role="progressbar" aria-label="Game download" hidden>
@@ -164,6 +167,7 @@
     import { Disc } from "/disc.js";
     import { States } from "/states.js";
     import { Mods } from "/mods.js";
+    import { SHARP, filters } from "/filters.js";
     import { Cheats } from "/cheats.js";
 
     const SAVES = "/data/saves/"; // where EmulatorJS keeps saves, backed by IndexedDB
@@ -412,24 +416,36 @@
 
     // --- Picture -----------------------------------------------------------
 
-    /** Smooths the pixels, with a button to switch it. The choice counts for every game in this browser. */
+    /**
+     * The look of the picture, with a button that goes through smooth, sharp and off.
+     * The choice counts for every game in this browser.
+     */
     function useFilter(mods) {
       const OFF = "disabled";
       const button = document.querySelector("#filter");
-      let last = "sabr"; // follows edges, so it rounds the steps without blurring
+      let last = "sabr"; // follows edges, so it rounds the steps
+      let now = OFF;
+      const label = (name) => ({ [OFF]: "Original pixels", sabr: "Smooth" })[name] ?? name;
       const enable = EJS_emulator.enableShader.bind(EJS_emulator);
       // The button and the settings menu both end up here.
       EJS_emulator.enableShader = (name) => {
         enable(name);
-        if (name !== OFF) last = name;
+        if (name !== OFF && name !== SHARP) last = name;
+        now = name;
         localStorage.setItem("fplay:filter", name);
-        button.setAttribute("aria-pressed", name !== OFF);
-        mods.setSmooth(name !== OFF);
+        button.classList.toggle("on", name !== OFF);
+        button.classList.toggle("sharp", name === SHARP);
+        button.title = `Picture: ${label(name)}`;
+        button.setAttribute("aria-label", button.title);
+        mods.setFilter({ smooth: name !== OFF, sharp: name === SHARP });
       };
       const set = (name) => EJS_emulator.changeSettingOption("shader", name);
       set(localStorage.getItem("fplay:filter") ?? last);
       button.addEventListener("mousedown", (event) => event.preventDefault()); // keep the keyboard on the game
-      button.addEventListener("click", () => set(button.getAttribute("aria-pressed") === "true" ? OFF : last));
+      button.addEventListener("click", () => {
+        set(now === OFF ? last : now === SHARP ? OFF : SHARP);
+        EJS_emulator.displayMessage(button.title, 1500);
+      });
       button.hidden = false;
     }
 
@@ -606,7 +622,7 @@
           keepSynced(saves, states);
         },
       });
-      Object.assign(window, mods.config());
+      Object.assign(window, { EJS_shaders: filters(mods.finer) }, mods.config());
       const states = new States({ system: game.system, name, saveUrl });
       window.fplayDisc = disc; // to look at from the console
 

@@ -3,8 +3,8 @@
 // `widescreen` uses fplay's own build of the PS1 core (see cores/README.md), which
 // shows what the game draws beside its screen. It also needs the game to draw
 // there, which is set up per game in that core. `sharp` is how much finer 3D gets,
-// in times the PS1's resolution. The button for the smooth picture then also rounds
-// the edges in the textures themselves, before they are drawn. `between` draws one
+// in times the PS1's resolution. The smooth and sharp pictures then also round the
+// edges in the textures themselves, before they are drawn. `between` draws one
 // more picture between every two of the game, for 60 a second.
 //
 // That picture is always a little wider than 16:9. The page cuts off the sides, down
@@ -17,6 +17,7 @@ const GAMES = [
 const OPTION = "pcsx_rearmed_widescreen";
 const BETWEEN = "pcsx_rearmed_widescreen_between";
 const SMOOTH = "pcsx_rearmed_widescreen_smooth";
+const SHARPEST = "4x"; // as fine as those textures, so none of their pixels are left out
 const CHOICE = "fplay:shape";
 const DRAWN = 448 / 240, NARROWEST = 4 / 3; // width / height; DRAWN as in the core
 
@@ -44,18 +45,22 @@ export class Mods {
     };
   }
 
-  /** Called when the smoothing filter goes on or off. */
-  setSmooth(on) {
-    this.smooth = on;
-    if (this.running) EJS_emulator.changeSettingOption(SMOOTH, on ? "enabled" : "disabled");
+  /** Whether the core itself can round the edges in textures. */
+  get finer() { return Boolean(this.game.widescreen); }
+
+  /** Called when the look of the picture changes. */
+  setFilter(filter) {
+    this.filter = filter;
+    if (!this.running) return;
+    EJS_emulator.changeSettingOption(SMOOTH, filter.smooth ? "enabled" : "disabled");
+    EJS_emulator.changeSettingOption(OPTION, filter.sharp ? SHARPEST : this.game.widescreen.sharp);
   }
 
   /** Once the game runs: the button. */
   start() {
     if (!this.game.widescreen) return;
     this.running = true;
-    this.setSmooth(this.smooth);
-    EJS_emulator.changeSettingOption(OPTION, this.game.widescreen.sharp);
+    this.setFilter(this.filter);
 
     const button = document.querySelector("#shape");
     let shape = SHAPES.find(({ name }) => name === localStorage.getItem(CHOICE)) ?? SHAPES[0];
