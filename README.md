@@ -104,6 +104,9 @@ disk space, but not download time or browser RAM.
 systemd listens on port 3006 and starts the server when a browser connects. The
 server stops after 5 minutes without requests, so it uses no RAM when nobody plays.
 
+Measured on mf-asus: 3.7 MB (RSS) after starting, 4.2 MB after sending a 600 MB
+disc, and at most 4.9 MB while unpacking a PSP `.chd`.
+
 ## Deploy
 
 Push to `main`, then:
