@@ -1,0 +1,1021 @@
+# Grandia, USA, both discs (SCUS-94457, SCUS-94465)
+# Codes from Almar's Guides (almarsguides.com)
+@code 80191C78-80191C7B
+
+= General
+
+Infinite Money
+80010164 FFFF
+
+Infinite Time To Swab Deck
+80192E50 0000
+
+Infinite Mana Eggs In Shop
+801A9588 0063
+
+Max Money
+80010164 967F
+80010166 0098
+
+Have All Magic (All Characters)
+50003201 0000
+3001066C 00FF
+800106CE FFFF
+
+All items in stashing place, part 1
+50002601 0000
+300121A9 0063
+
+All items in stashing place, part 2
+50001201 0000
+300121DE 0063
+
+All items in stashing place, part 3
+50000B01 0000
+300121F1 0063
+
+All items in stashing place, part 4
+5000B501 0000
+300121FD 0063
+
+All items in stashing place, part 5
+50002801 0000
+300122B3 0063
+
+All items in stashing place, part 6
+5000A401 0000
+300122DC 0063
+
+Time is 0:00:00
+8003D684 0000
+8003D686 0000
+
+Debug menu (go right of Status, press X)
+D0191C74 0002
+80191C78 0006
+D0191C74 0002
+80191C7A 2402
+
+Lots of EXP & Gold After Battle
+D009C670 8000
+8009C688 FFFF
+D009C670 8000
+8009C68C FFFF
+
+= In battle
+
+Character 1: Infinite HP
+800C0980 03E7
+
+Character 1: Max HP
+800C0982 03E7
+
+Character 2: Infinite HP
+800C0B6C 03E7
+
+Character 2: Max HP
+800C0B6E 03E7
+
+Character 1: Infinite SP
+800C09EE 03E7
+
+Character 1: Max SP
+800C09F0 03E7
+
+Character 2: Infinite SP
+800C0BDA 03E7
+
+Character 2: Max SP
+800C0BDC 03E7
+
+Character 3: Infinite HP
+800C0D58 03E7
+
+Character 3: Max HP
+800C0D5A 03E7
+
+Character 3: Infinite SP
+800C0DC6 03E7
+
+Character 3: Max SP
+800C0DC8 03E7
+
+Character 4: Infinite HP
+800C0F44 03E7
+
+Character 4: Max HP
+800C0F46 03E7
+
+Character 4: Infinite SP
+800C0FB2 03E7
+
+Character 4: Max SP
+800C0FB4 03E7
+
+Character 1: One-Hit Level Up Weapons
+50000802 0000
+800C09FE 0064
+
+Character 2: One-Hit Level Up Weapons
+50000802 0000
+800C0BEA 0064
+
+Character 3: One-Hit Level Up Weapons
+50000802 0000
+800C0DD6 0064
+
+Character 4: One-Hit Level Up Weapons
+50000802 0000
+800C0FC2 0064
+
+= Party (one at a time)
+
+Justin
+80010012 0100
+80010160 0000
+30010162 0000
+
+Justin, Sue
+80010012 0100
+80010160 0000
+30010162 0001
+
+Justin, Sue, Feena
+80010012 0100
+80010160 0000
+30010162 0002
+
+Justin, Feena
+80010012 0100
+80010160 0000
+30010162 0003
+
+Justin, Sue, Feena with Rem
+80010012 0100
+80010160 0000
+30010162 0004
+
+Justin, Sue, Feena, Gadwin
+80010012 0100
+80010160 0000
+30010162 0005
+
+Justin with Leen
+80010012 0100
+80010160 0000
+30010162 0006
+
+Justin, Feena, Gadwin
+80010012 0100
+80010160 0000
+30010162 0008
+
+Justin, Feena, Rapp
+80010012 0100
+80010160 0000
+30010162 0009
+
+Justin, Feena, Rapp, Milda
+80010012 0100
+80010160 0000
+30010162 000A
+
+Justin, Feena, Rapp, Guido
+80010012 0100
+80010160 0000
+30010162 000C
+
+Justin, Rapp, Guido
+80010012 0100
+80010160 0000
+30010162 000E
+
+Justin, Feena, Rapp, Liete
+80010012 0100
+80010160 0000
+30010162 000F
+
+Justin, Rapp, Liete
+80010012 0100
+80010160 0000
+30010162 0010
+
+= Justin
+
+Infinite HP
+80010278 03E7
+
+Max HP
+80010276 03E7
+
+Infinite SP
+80010284 03E7
+
+Max SP
+80010282 03E7
+
+Infinite MP level 1
+300102A8 0063
+
+Max MP level 1
+300102A9 0063
+
+Infinite MP level 2
+300102AA 0063
+
+Max MP level 2
+300102AB 0063
+
+Infinite MP level 3
+300102AC 0063
+
+Max MP level 3
+300102AD 0063
+
+Level 99
+3001026F 0063
+
+Have all magic and moves (after 1 fight)
+50000702 0000
+80010288 03E7
+50000701 0000
+30010298 00FF
+
+Wind Magic Max EXP
+8001028C 03E7
+
+Water Magic Max EXP
+8001028A 03E7
+
+Earth Magic Max EXP
+8001028E 03E7
+
+Wind Magic Max Level
+3001029A 00FF
+
+Water Magic Max Level
+30010299 00FF
+
+Earth Magic Max Level
+3001029B 00FF
+
+Sword Max EXP
+80010290 03E7
+
+Mace Max EXP
+80010292 03E7
+
+Ax Max EXP
+80010294 03E7
+
+Sword Max Level
+3001029C 00FF
+
+Mace Max Level
+3001029D 00FF
+
+Ax Max Level
+3001029E 00FF
+
+Max Str
+8001027A 03E7
+
+Max Vit
+8001027C 03E7
+
+Max Wit
+8001027E 03E7
+
+Max Agi
+80010280 03E7
+
+Max EXP
+800102A0 FFFF
+800102A2 000F
+
+All Moves
+50000A01 0000
+3001069E 0001
+
+Fire Magic Max EXP
+80010288 03E7
+
+Fire Magic Max Level
+30010298 00FF
+
+Quick Weapon/Magic Level
+50000702 0000
+80010288 0063
+
+= Feena
+
+Infinite HP
+800102F8 03E7
+
+Max HP
+800102F6 03E7
+
+Infinite SP
+80010304 03E7
+
+Max SP
+80010302 03E7
+
+Infinite MP level 1
+30010328 0063
+
+Max MP level 1
+30010329 0063
+
+Infinite MP level 2
+3001032A 0063
+
+Max MP level 2
+3001032B 0063
+
+Infinite MP level 3
+3001032C 0063
+
+Max MP level 3
+3001032D 0063
+
+Level 99
+300102EF 0063
+
+Wind Magic Max EXP
+8001030C 03E7
+
+Water Magic Max EXP
+8001030A 03E7
+
+Earth Magic Max EXP
+8001030E 03E7
+
+Wind Magic Max Level
+3001031A 00FF
+
+Water Magic Max Level
+30010319 00FF
+
+Earth Magic Max Level
+3001031B 00FF
+
+Knife Max EXP
+80010310 03E7
+
+Whip Max EXP
+80010312 03E7
+
+Knife Max Level
+3001031C 00FF
+
+Whip Max Level
+3001031D 00FF
+
+Max Str
+800102FA 03E7
+
+Max Vit
+800102FC 03E7
+
+Max Wit
+800102FE 03E7
+
+Max Agi
+80010300 03E7
+
+Have all magic and moves (after 1 fight)
+50000702 0000
+80010308 03E7
+50000701 0000
+30010318 00FF
+
+Max EXP
+80010320 FFFF
+80010322 000F
+
+All Moves
+50000501 0000
+300106A8 0002
+
+Fire Magic Max EXP
+80010308 03E7
+
+Fire Magic Max Level
+30010318 00FF
+
+Quick Weapon/Magic Level
+50000702 0000
+80010308 0063
+
+= Sue
+
+Infinite HP
+80010378 03E7
+
+Max HP
+80010376 03E7
+
+Infinite SP
+80010384 03E7
+
+Max SP
+80010382 03E7
+
+Infinite MP level 1
+300103A8 0063
+
+Max MP level 1
+300103A9 0063
+
+Infinite MP level 2
+300103AA 0063
+
+Max MP level 2
+300103AB 0063
+
+Infinite MP level 3
+300103AC 0063
+
+Max MP level 3
+300103AD 0063
+
+Level 99
+3001036F 0063
+
+Mace Max EXP
+80010390 03E7
+
+Bow Max EXP
+80010392 03E7
+
+Mace Max Level
+3001039C 00FF
+
+Bow Max Level
+3001039D 00FF
+
+Max Str
+8001037A 03E7
+
+Max Vit
+8001037C 03E7
+
+Max Wit
+8001037E 03E7
+
+Max Agi
+80010380 03E7
+
+Wind Magic Max EXP
+8001038C 03E7
+
+Water Magic Max EXP
+8001038A 03E7
+
+Earth Magic Max EXP
+8001038E 03E7
+
+Wind Magic Max Level
+3001039A 00FF
+
+Water Magic Max Level
+30010399 00FF
+
+Earth Magic Max Level
+3001039B 00FF
+
+All Moves
+50000701 0000
+300106AD 0004
+
+Max EXP
+800103A0 FFFF
+800103A2 000F
+
+Have all magic and moves (after 1 fight)
+50000602 0000
+80010388 03E7
+50000601 0000
+30010398 00FF
+
+Fire Magic Max EXP
+80010388 03E7
+
+Fire Magic Max Level
+30010398 00FF
+
+Quick Weapon/Magic Level
+50000602 0000
+80010388 0063
+
+= Gadwin
+
+Infinite HP
+800103F8 03E7
+
+Max HP
+800103F6 03E7
+
+Infinite SP
+80010404 03E7
+
+Max SP
+80010402 03E7
+
+Infinite MP level 1
+30010428 0063
+
+Max MP level 1
+30010429 0063
+
+Infinite MP level 2
+3001042A 0063
+
+Max MP level 2
+3001042B 0063
+
+Infinite MP level 3
+3001042C 0063
+
+Max MP level 3
+3001042D 0063
+
+Level 99
+300103EF 0063
+
+Wind Magic Max EXP
+8001040C 03E7
+
+Water Magic Max EXP
+8001040A 03E7
+
+Earth Magic Max EXP
+8001040E 03E7
+
+Wind Magic Max Level
+3001041A 00FF
+
+Water Magic Max Level
+30010419 00FF
+
+Earth Magic Max Level
+3001041B 00FF
+
+Sword Max EXP
+80010410 03E7
+
+Sword Max Level
+3001041C 00FF
+
+Max Str
+800103FA 03E7
+
+Max Vit
+800103FC 03E7
+
+Max Wit
+800103FE 03E7
+
+Max Agi
+80010400 03E7
+
+Have all magic and moves (after 1 fight)
+50000702 0000
+80010408 03E7
+50000701 0000
+30010418 00FF
+
+Max EXP
+80010420 FFFF
+80010422 000F
+
+All Moves
+50000301 0000
+300106B4 0008
+
+Fire Magic Max EXP
+80010408 03E7
+
+Fire Magic Max Level
+30010418 00FF
+
+Quick Weapon/Magic Level
+50000702 0000
+80010408 0063
+
+= Rapp
+
+Infinite HP
+80010478 03E7
+
+Max HP
+80010476 03E7
+
+Infinite SP
+80010484 03E7
+
+Max SP
+80010482 03E7
+
+Infinite MP level 1
+300104A8 0063
+
+Max MP level 1
+300104A9 0063
+
+Infinite MP level 2
+300104AA 0063
+
+Max MP level 2
+300104AB 0063
+
+Infinite MP level 3
+300104AC 0063
+
+Max MP level 3
+300104AD 0063
+
+Level 99
+3001046F 0063
+
+Wind Magic Max EXP
+8001048C 03E7
+
+Water Magic Max EXP
+8001048A 03E7
+
+Earth Magic Max EXP
+8001048E 03E7
+
+Wind Magic Max Level
+3001049A 00FF
+
+Water Magic Max Level
+30010499 00FF
+
+Earth Magic Max Level
+3001049B 00FF
+
+Dagger Max EXP
+80010490 03E7
+
+Sword Max EXP
+80010492 03E7
+
+Bow Max EXP
+80010494 03E7
+
+Dagger Max Level
+3001049C 00FF
+
+Sword Max Level
+3001049D 00FF
+
+Bow Max Level
+3001049E 00FF
+
+Max Str
+8001047A 03E7
+
+Max Vit
+8001047C 03E7
+
+Max Wit
+8001047E 03E7
+
+Max Agi
+80010480 03E7
+
+Max EXP
+800104A0 FFFF
+800104A2 000F
+
+Have all magic and moves (after 1 fight)
+50000702 0000
+80010488 03E7
+50000701 0000
+30010498 00FF
+
+All Moves
+50000901 0000
+300106B7 0010
+
+Fire Magic Max EXP
+80010488 03E7
+
+Fire Magic Max Level
+30010498 00FF
+
+Quick Weapon/Magic Level
+50000702 0000
+80010488 0063
+
+= Milda
+
+Infinite HP
+800104F8 03E7
+
+Max HP
+800104F6 03E7
+
+Infinite SP
+80010504 03E7
+
+Max SP
+80010502 03E7
+
+Infinite MP level 1
+30010528 0063
+
+Max MP level 1
+30010529 0063
+
+Infinite MP level 2
+3001052A 0063
+
+Max MP level 2
+3001052B 0063
+
+Infinite MP level 3
+3001052C 0063
+
+Max MP level 3
+3001052D 0063
+
+Level 99
+300104EF 0063
+
+Wind Magic Max EXP
+8001050C 03E7
+
+Water Magic Max EXP
+8001050A 03E7
+
+Earth Magic Max EXP
+8001050E 03E7
+
+Wind Magic Max Level
+3001051A 00FF
+
+Water Magic Max Level
+30010519 00FF
+
+Earth Magic Max Level
+3001051B 00FF
+
+Sword Max EXP
+80010510 03E7
+
+Mace Max EXP
+80010512 03E7
+
+Ax Max EXP
+80010514 03E7
+
+Sword Max Level
+3001051C 00FF
+
+Mace Max Level
+3001051D 00FF
+
+Ax Max Level
+3001051E 00FF
+
+Max Str
+800104FA 03E7
+
+Max Vit
+800104FC 03E7
+
+Max Wit
+800104FE 03E7
+
+Max Agi
+80010500 03E7
+
+Max EXP
+80010520 FFFF
+80010522 000F
+
+Have all magic and moves (after 1 fight)
+50000702 0000
+80010508 03E7
+50000701 0000
+30010518 00FF
+
+All Moves
+50000601 0000
+300106C0 0020
+
+Fire Magic Max EXP
+80010508 03E7
+
+Fire Magic Max Level
+30010518 00FF
+
+Quick Weapon/Magic Level
+50000702 0000
+80010508 0063
+
+= Guido
+
+Infinite HP
+80010578 03E7
+
+Max HP
+80010576 03E7
+
+Infinite SP
+80010584 03E7
+
+Max SP
+80010582 03E7
+
+Infinite MP level 1
+300105A8 0063
+
+Max MP level 1
+300105A9 0063
+
+Infinite MP level 2
+300105AA 0063
+
+Max MP level 2
+300105AB 0063
+
+Infinite MP level 3
+300105AC 0063
+
+Max MP level 3
+300105AD 0063
+
+Level 99
+3001056F 0063
+
+Wind Magic Max EXP
+8001058C 03E7
+
+Water Magic Max EXP
+8001058A 03E7
+
+Earth Magic Max EXP
+8001058E 03E7
+
+Wind Magic Max Level
+3001059A 00FF
+
+Water Magic Max Level
+30010599 00FF
+
+Earth Magic Max Level
+3001059B 00FF
+
+Dagger Max EXP
+80010590 03E7
+
+Sword Max EXP
+80010592 03E7
+
+Bow Max EXP
+80010594 03E7
+
+Dagger Max Level
+3001059C 00FF
+
+Sword Max Level
+3001059D 00FF
+
+Bow Max Level
+3001059E 00FF
+
+Max Str
+8001057A 03E7
+
+Max Vit
+8001057C 03E7
+
+Max Wit
+8001057E 03E7
+
+Max Agi
+80010580 03E7
+
+Have all magic and moves (after 1 fight)
+50000702 0000
+80010588 03E7
+50000701 0000
+30010598 00FF
+
+Max EXP
+800105A0 FFFF
+800105A2 000F
+
+All Moves
+50000301 0000
+300106C8 0040
+
+Fire Magic Max EXP
+80010588 03E7
+
+Fire Magic Max Level
+30010598 00FF
+
+Quick Weapon/Magic Level
+50000702 0000
+80010588 0063
+
+= Liete
+
+Infinite HP
+800105F8 03E7
+
+Max HP
+800105F6 03E7
+
+Infinite SP
+80010604 03E7
+
+Max SP
+80010602 03E7
+
+Infinite MP level 1
+30010628 0063
+
+Max MP level 1
+30010629 0063
+
+Infinite MP level 2
+3001062A 0063
+
+Max MP level 2
+3001062B 0063
+
+Infinite MP level 3
+3001062C 0063
+
+Max MP level 3
+3001062D 0063
+
+Level 99
+300105EF 0063
+
+Wind Magic Max EXP
+8001060C 03E7
+
+Water Magic Max EXP
+8001060A 03E7
+
+Earth Magic Max EXP
+8001060E 03E7
+
+Wind Magic Max Level
+3001061A 00FF
+
+Water Magic Max Level
+30010619 00FF
+
+Earth Magic Max Level
+3001061B 00FF
+
+Mace Max EXP
+80010610 03E7
+
+Mace Max Level
+3001061C 00FF
+
+Max Str
+800105FA 03E7
+
+Max Vit
+800105FC 03E7
+
+Max Wit
+800105FE 03E7
+
+Max Agi
+80010600 03E7
+
+Max EXP
+80010620 FFFF
+80010622 000F
+
+Have all magic and moves (after 1 fight)
+50000702 0000
+80010608 03E7
+50000701 0000
+30010618 00FF
+
+All Moves
+300106CB 0080
+300106CC 0080
+
+Fire Magic Max EXP
+80010608 03E7
+
+Fire Magic Max Level
+30010618 00FF
+
+Quick Weapon/Magic Level
+50000702 0000
+80010608 0063

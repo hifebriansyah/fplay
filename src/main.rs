@@ -444,6 +444,24 @@ fn script(js: &'static str) -> impl IntoResponse {
     (headers, js)
 }
 
+/// The cheats of one game, see cheats.js.
+const CHEATS: [(&str, &str); 3] = [
+    (
+        "castlevania-symphony-of-the-night.txt",
+        include_str!("../cheats/castlevania-symphony-of-the-night.txt"),
+    ),
+    ("grandia.txt", include_str!("../cheats/grandia.txt")),
+    (
+        "thousand-arms.txt",
+        include_str!("../cheats/thousand-arms.txt"),
+    ),
+];
+
+async fn cheats(UrlPath(name): UrlPath<String>) -> Result<impl IntoResponse, Error> {
+    let (_, list) = CHEATS.iter().find(|c| c.0 == name).ok_or(NOT_FOUND)?;
+    Ok(([(header::CACHE_CONTROL, "no-cache")], *list))
+}
+
 /// The PS1 core with widescreen, see cores/README.md.
 const CORE: &[u8] = include_bytes!("../cores/pcsx_rearmed-wide.data");
 
@@ -481,6 +499,11 @@ fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
             get(async || script(include_str!("../states.js"))),
         )
         .route("/mods.js", get(async || script(include_str!("../mods.js"))))
+        .route(
+            "/cheats.js",
+            get(async || script(include_str!("../cheats.js"))),
+        )
+        .route("/cheats/{name}", get(cheats))
         .route("/core/pcsx_rearmed.json", get(core_report))
         .route("/core/pcsx_rearmed-wasm.data", get(core))
         .route("/api/games", get(library))

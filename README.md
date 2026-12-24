@@ -108,6 +108,35 @@ The disc is not changed, and saves work with and without it. How it works and ho
 add a game: [cores/README.md](cores/README.md). Known: at the castle gate the sky is
 a picture as wide as a PS1 screen, so there is plain blue beside it.
 
+## Cheats
+
+The Cheats button (the smiley) in the player's menu bar opens a list you can search, for
+the US versions of:
+
+| Game | Cheats |
+|---|---|
+| Castlevania: Symphony of the Night | 363 |
+| Grandia | 300 |
+| Thousand Arms | 352 |
+
+- Cheats are off when a game starts. Tick what you want and close the window.
+- They change the game's memory, so what they did is in your saves too. Save to a slot
+  first. Some old codes can freeze a game or its story, so use a few at a time.
+- Switching off a cheat stops it, but level 99 stays level 99. Only the game's own
+  instructions, such as for walking through walls, are put back.
+- **Type a code** opens the emulator's own menu, for other GameShark codes. Codes with
+  `??` are not in the lists, because they need a value you choose.
+
+Not every code was tried. For each game some were tested, and the addresses were compared
+with the game's memory. Four Symphony of the Night codes that did not fit this version
+were left out.
+
+The lists are in `cheats/`, as text. To add a game: make a list, name it in `LISTS` in
+`cheats.js` and in `CHEATS` in `src/main.rs`. The codes come from the
+[libretro database](https://github.com/libretro/libretro-database) (CC BY-SA 4.0), the
+[DuckStation cheat database](https://github.com/duckstation/chtdb) and
+[Almar's Guides](https://almarsguides.com).
+
 ## Speed
 
 VSync is on, which is smoothest, and on screens faster than 60 Hz the emulator skips the
@@ -211,7 +240,8 @@ cargo test
 | `src/main.rs` | Server, caching, saves, stopping when idle |
 | `src/games.rs` | Finds games and writes cue sheets |
 | `src/chd_iso.rs` | Unpacks PSP `.chd` images |
-| `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js` | The list, the player, disc streaming, save states and mods per game, built into the binary |
+| `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js`, `cheats.js` | The list, the player, disc streaming, save states, mods per game and cheats, built into the binary |
+| `cheats/` | The cheats of each game |
 | `cores/` | fplay's PS1 core with widescreen, its changes and how to build it |
 | `vendor.sh`, `vendor.sha256` | Downloads EmulatorJS, with checksums |
 | `fplay.socket`, `fplay.service` | The systemd user units |

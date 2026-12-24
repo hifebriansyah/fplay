@@ -1,0 +1,1110 @@
+# Thousand Arms, USA, both discs (SLUS-00845, SLUS-00858)
+# Codes from Almar's Guides (almarsguides.com)
+@code 8009A328-8009A32B 8009B124-8009B127 800AFCB8-800AFCB9
+
+= General
+
+Infinite GG
+8005FA50 FFFF
+
+Max MP
+8005F8A8 EA60
+
+No random battles on the world map (turn off before entering a town, or it can freeze)
+800AFCB8 5C0A
+
+Infinite Coins In Zozotto
+8005FA68 FFFF
+
+Max GG
+8005FA50 967F
+8005FA52 0098
+
+No random battles in caves and dungeons
+8009A328 FFFF
+8009A32A FFFF
+
+Call Save Damashi in caves (press L1+L2+R1+R2)
+D005B1C8 0F00
+8009B124 0001
+D005B1C8 0F00
+8009B126 0000
+D005B1C8 0F00
+8005FA1C 000D
+
+All Items
+5000C614 0000
+300510B6 0063
+
+= Intimacy and mood
+
+Sodina Max Mood
+3005F89A 0009
+
+Wyna Max Mood
+3005F89B 0009
+
+Kyleen Max Mood
+3005F89C 0009
+
+Nelsha Max Mood
+3005F89D 0009
+
+Max Intimacy (Sodina)
+3005F890 00FF
+
+Max Intimacy (Wyna)
+3005F891 00FF
+
+Max Intimacy (Kyleen)
+3005F892 00FF
+
+Max Intimacy (Nelsha)
+3005F893 00FF
+
+Max Intimacy (Mil)
+3005F898 00FF
+
+Max Intimacy (Marion)
+3005F895 00FF
+
+Max Intimacy (Palma)
+3005F894 00FF
+
+Max Intimacy (Metalia)
+3005F897 00FF
+
+Max Intimacy (Kyoka)
+3005F896 00FF
+
+= In battle
+
+Character 1: Infinite HP
+800BE024 270F
+
+Character 1: Max HP
+800BE026 270F
+
+Character 1: Infinite EP
+800BE028 03E7
+
+Character 1: Max EP
+800BE02A 03E7
+
+Character 2: Infinite HP
+800BE034 270F
+
+Character 2: Max HP
+800BE036 270F
+
+Character 2: Infinite EP
+800BE038 03E7
+
+Character 2: Max EP
+800BE03A 03E7
+
+Character 3: Infinite HP
+800BE044 270F
+
+Character 3: Max HP
+800BE046 270F
+
+Character 3: Infinite EP
+800BE048 03E7
+
+Character 3: Max EP
+800BE04A 03E7
+
+= Meis
+
+Max Charisma
+3005F8A4 0063
+
+Max EXP
+8005F8B2 270F
+
+Infinite HP
+8005F8B6 270F
+
+Max HP
+8005F8B4 270F
+
+Infinite EP
+8005F8BA 03E7
+
+Max EP
+8005F8B8 03E7
+
+Level 99
+3005F8C0 0063
+
+Weapon Level 99
+3005F8C1 0063
+
+Max Elemental Power
+3005F8C2 0063
+
+Max Speed
+3005F8C3 0063
+
+Max Evasion Rate
+3005F8C4 0063
+
+Status Normal
+8005F8C6 0000
+
+Have All Elemental Beasts
+8005F8CE FFFF
+
+Have All Spells
+8005F8D8 FFFF
+8005F8DA FFFF
+8005F8DC FFFF
+8005F8DE FFFF
+
+Max Aquoon
+3005F8D0 0063
+
+Max Raou
+3005F8D1 0063
+
+Max Fiednod
+3005F8D2 0063
+
+Max Flareniel
+3005F8D3 0063
+
+Max Golda
+3005F8D4 0063
+
+Max Odnis Organ
+3005F8D5 0063
+
+Max Sodine
+3005F8D6 0063
+
+= Muza
+
+Max EXP
+8005F8E6 270F
+
+Infinite HP
+8005F8EA 270F
+
+Max HP
+8005F8E8 270F
+
+Infinite EP
+8005F8EE 03E7
+
+Max EP
+8005F8EC 03E7
+
+Level 99
+3005F8F4 0063
+
+Weapon Level 99
+3005F8F5 0063
+
+Max Evasion Rate
+3005F8F8 0063
+
+Status Normal
+8005F8FA 0000
+
+Have All Specials
+8005F902 FFFF
+
+Max Twister Blade
+3005F904 0063
+
+Max Storm Binder
+3005F905 0063
+
+Max D. Cyclone
+3005F906 0063
+
+Max Tornado Voice
+3005F907 0063
+
+Have All Spells
+8005F90C FFFF
+8005F90E FFFF
+8005F910 FFFF
+8005F912 FFFF
+
+= Soushi
+
+Max EXP
+8005F91A 270F
+
+Infinite HP
+8005F91E 270F
+
+Max HP
+8005F91C 270F
+
+Infinite EP
+8005F922 03E7
+
+Max EP
+8005F920 03E7
+
+Level 99
+3005F928 0063
+
+Weapon Level 99
+3005F929 0063
+
+Max Elemental Power
+3005F92A 0063
+
+Max Speed
+3005F92B 0063
+
+Max Evasion Rate
+3005F92C 0063
+
+Status Normal
+8005F92E 0000
+
+Have All Specials
+8005F936 FFFF
+
+Max Koken-Soufu
+3005F938 0063
+
+Max M. Seiba
+3005F939 0063
+
+Max Rekka-Zan
+3005F93A 0063
+
+Max F. Rasanjin
+3005F93B 0063
+
+Have All Spells
+8005F940 FFFF
+8005F942 FFFF
+8005F944 FFFF
+8005F946 FFFF
+
+= Sodina
+
+Max EXP
+8005F94E 270F
+
+Infinite HP
+8005F952 270F
+
+Max HP
+8005F950 270F
+
+Infinite EP
+8005F956 03E7
+
+Max EP
+8005F954 03E7
+
+Level 99
+3005F95C 0063
+
+Weapon Level 99
+3005F95D 0063
+
+Max Elemental Power
+3005F95E 0063
+
+Max Speed
+3005F95F 0063
+
+Max Evasion Rate
+3005F960 0063
+
+Status Normal
+8005F962 0000
+
+Have All Specials
+8005F96A FFFF
+
+Max D.Knifes
+3005F96C 0063
+
+Max Aura Sword
+3005F96D 0063
+
+Max Lastment
+3005F96E 0063
+
+Max Soul Cure
+3005F96F 0063
+
+Have All Spells
+8005F974 FFFF
+8005F976 FFFF
+8005F978 FFFF
+8005F97A FFFF
+
+= Wyna
+
+Max EXP
+8005F982 270F
+
+Infinite HP
+8005F986 270F
+
+Max HP
+8005F984 270F
+
+Infinite EP
+8005F98A 03E7
+
+Max EP
+8005F988 03E7
+
+Level 99
+3005F990 0063
+
+Weapon Level 99
+3005F991 0063
+
+Max Elemental Power
+3005F992 0063
+
+Max Speed
+3005F993 0063
+
+Max Evasion Rate
+3005F994 0063
+
+Status Normal
+8005F996 0000
+
+Have All Specials
+8005F99E FFFF
+
+Max Rock Geyser
+3005F9A0 0063
+
+Max Head Buster
+3005F9A1 0063
+
+Max Gaia Storm
+3005F9A2 0063
+
+Max Earth Crusher
+3005F9A3 0063
+
+Have All Spells
+8005F9A8 FFFF
+8005F9AA FFFF
+8005F9AC FFFF
+8005F9AE FFFF
+
+= Kyleen
+
+Max EXP
+8005F9B6 270F
+
+Infinite HP
+8005F9BA 270F
+
+Max HP
+8005F9B8 270F
+
+Infinite EP
+8005F9BE 03E7
+
+Max EP
+8005F9BC 03E7
+
+Level 99
+3005F9C4 0063
+
+Weapon Level 99
+3005F9C5 0063
+
+Max Elemental Power
+3005F9C6 0063
+
+Max Speed
+3005F9C7 0063
+
+Max Evasion Rate
+3005F9C8 0063
+
+Status Normal
+8005F9CA 0000
+
+Have All Specials
+8005F9D2 FFFF
+
+Max special 1
+3005F9D4 0063
+
+Max special 2
+3005F9D5 0063
+
+Max special 3
+3005F9D6 0063
+
+Max special 4
+3005F9D7 0063
+
+Have All Spells
+8005F9DC FFFF
+8005F9DE FFFF
+8005F9E0 FFFF
+8005F9E2 FFFF
+
+= Nelsha
+
+Max EXP
+8005F9EA 270F
+
+Infinite HP
+8005F9EE 270F
+
+Max HP
+8005F9EC 270F
+
+Infinite EP
+8005F9F2 03E7
+
+Max EP
+8005F9F0 03E7
+
+Level 99
+3005F9F8 0063
+
+Weapon Level 99
+3005F9F9 0063
+
+Max Elemental Power
+3005F9FA 0063
+
+Max Speed
+3005F9FB 0063
+
+Max Evasion Rate
+3005F9FC 0063
+
+Status Normal
+8005F9FE 0000
+
+Have All Specials
+8005FA06 FFFF
+
+Max special 1
+3005FA08 0063
+
+Max special 2
+3005FA09 0063
+
+Max special 3
+3005FA0A 0063
+
+Max special 4
+3005FA0B 0063
+
+Have All Spells
+8005FA10 FFFF
+8005FA12 FFFF
+8005FA14 FFFF
+8005FA16 FFFF
+
+= Items (99 of each)
+
+Potion
+800510B6 0263
+
+Hi Potion
+800510CA 0263
+
+Potion EX
+800510DE 0263
+
+G.Potion
+800510F2 0263
+
+Antidote
+80051106 0263
+
+Hi Antidote
+8005111A 0263
+
+Antidote EX
+8005112E 0263
+
+Revive
+80051142 0263
+
+Revive EX
+80051156 0263
+
+Elixir
+8005116A 0263
+
+Hi Elixir
+8005117E 0263
+
+Elixir EX
+80051192 0263
+
+Fire Bottle
+800511A6 0463
+
+Spark Bottle
+800511BA 0463
+
+Wind Bottle
+800511CE 0463
+
+Geo Bottle
+800511E2 0463
+
+Book of Delay
+800511F6 0463
+
+Necronomicon
+8005120A 0463
+
+Holy Book
+8005121E 0463
+
+Book of Wall
+80051232 0463
+
+Devil Ring
+80051246 0163
+
+Evade Ring
+8005125A 0163
+
+Thief Ring
+8005126E 0163
+
+Wise Ring
+80051282 0163
+
+Holy Ring
+80051296 0163
+
+Dragon Ring
+800512AA 0163
+
+Happy Glove
+800512BE 0163
+
+Sports Glove
+800512D2 0163
+
+War Glove
+800512E6 0163
+
+Power Bracer
+800512FA 0163
+
+Speed Bracer
+8005130E 0163
+
+Guard Bracer
+80051322 0163
+
+Rune Bracer
+80051336 0163
+
+Power Armor
+8005134A 0163
+
+Guard Armor
+8005135E 0163
+
+Lord Armor
+80051372 0163
+
+Hard Armor
+80051386 0163
+
+Fire Amulet
+8005139A 0163
+
+Water Amulet
+800513AE 0163
+
+Wind Amulet
+800513C2 0163
+
+Geo Amulet
+800513D6 0163
+
+Dama Amulet
+800513EA 0163
+
+Dekoi Doll
+800513FE 0163
+
+Battle Doll
+80051412 0163
+
+Strength Doll
+80051426 0163
+
+Ichimatsu Doll
+8005143A 0163
+
+Vividebavide Doll
+8005144E 0163
+
+Teleportum
+80051462 0363
+
+Hougyoku No Ka
+80051476 0363
+
+System Disk
+8005148A 0363
+
+Survival Tool
+8005149E 0363
+
+Silver Angel
+800514B2 0363
+
+Gold Angel
+800514C6 0363
+
+Diary
+800514DA 0363
+
+Sweater
+800514EE 0363
+
+Red Feather
+80051502 0363
+
+Wooden Sword
+80051516 0363
+
+Gerbera
+8005152A 0663
+
+Red Poppy
+8005153E 0663
+
+Sun Flower
+80051552 0663
+
+Dozen Roses
+80051566 0663
+
+Potted Plant
+8005157A 0663
+
+Cactus
+8005158E 0663
+
+Comic Book
+800515A2 0663
+
+Tragic Novel
+800515B6 0663
+
+Horror Novel
+800515CA 0663
+
+Romance Novel
+800515DE 0663
+
+Frog Story
+800515F2 0663
+
+Math Book
+80051606 0663
+
+Physics Book
+8005161A 0663
+
+Adult Novel
+8005162E 0663
+
+Toy Frog
+80051642 0663
+
+Teddy Bear
+80051656 0663
+
+Toy Dog
+8005166A 0663
+
+Toy Horse
+8005167E 0663
+
+Toy Damashi
+80051692 0663
+
+Frog Costume
+800516A6 0663
+
+Bear Costume
+800516BA 0663
+
+Big Teddy Bear
+800516CE 0663
+
+Ruby Ring
+800516E2 0663
+
+Diamond Ring
+800516F6 0663
+
+Emerald Ring
+8005170A 0663
+
+Classy Choker
+8005171E 0663
+
+Pearl Necklace
+80051732 0663
+
+Gold Necklace
+80051746 0663
+
+Gold Choker
+8005175A 0663
+
+Heart Pendant
+8005176E 0663
+
+Coral Brooch
+80051782 0663
+
+Silver Choker
+80051796 0663
+
+Shell Necklace
+800517AA 0663
+
+Cute Earrings
+800517BE 0663
+
+Lipstick
+800517D2 0663
+
+Lip Balm
+800517E6 0663
+
+Perfume
+800517FA 0663
+
+Cheap Perfume
+8005180E 0663
+
+Red Nail Color
+80051822 0663
+
+Pink Nail Color
+80051836 0663
+
+Aloe Lotion
+8005184A 0663
+
+Peach Lotion
+8005185E 0663
+
+Herbal Lotion
+80051872 0663
+
+Blue Mascara
+80051886 0663
+
+Eyeshadow
+8005189A 0663
+
+Soap
+800518AE 0663
+
+Bath Salts
+800518C2 0663
+
+Creamy Lotion
+800518D6 0663
+
+Facial Tissue
+800518EA 0663
+
+Gold Soap
+800518FE 0663
+
+Facial Powder
+80051912 0663
+
+Sunscreen
+80051926 0663
+
+Luxurious Soap
+8005193A 0663
+
+Scented Soap
+8005194E 0663
+
+Hair Band
+80051962 0663
+
+Bamboo Hairpin
+80051976 0663
+
+Oak Hairpin
+8005198A 0663
+
+Gold Hairpin
+8005199E 0663
+
+Wooden Comb
+800519B2 0663
+
+Classy Comb
+800519C6 0663
+
+Small Comb
+800519DA 0663
+
+Fine Brush
+800519EE 0663
+
+Pink Ribbon
+80051A02 0663
+
+Fancy Ribbon
+80051A16 0663
+
+White Ribbon
+80051A2A 0663
+
+Music Box
+80051A3E 0663
+
+Sweatband
+80051A52 0663
+
+Dumbbell Set
+80051A66 0663
+
+Sewing Kit
+80051A7A 0663
+
+Toiletry Kit
+80051A8E 0663
+
+Bath Set
+80051AA2 0663
+
+Tool Kit
+80051AB6 0663
+
+EXPeriment Kit
+80051ACA 0663
+
+Pet Frog
+80051ADE 0663
+
+Tea Set
+80051AF2 0663
+
+Money Tree
+80051B06 0663
+
+Metal Fan
+80051B1A 0663
+
+Rusted Fan
+80051B2E 0663
+
+Vermillion Fan
+80051B42 0663
+
+Glass Bell
+80051B56 0663
+
+Cats Bell
+80051B6A 0663
+
+Gold Bell
+80051B7E 0663
+
+Potpourri
+80051B92 0663
+
+Scented Candle
+80051BA6 0663
+
+Yellow Purse
+80051BBA 0663
+
+Funky Shoes
+80051BCE 0663
+
+Classy Shoes
+80051BE2 0663
+
+Workboots
+80051BF6 0663
+
+Rubber Sandels
+80051C0A 0663
+
+Pink Sandels
+80051C1E 0663
+
+White Sandels
+80051C32 0663
+
+Red High-Heels
+80051C46 0663
+
+Fancy Scarf
+80051C5A 0663
+
+Big Umbrella
+80051C6E 0663
+
+Lacy Parasol
+80051C82 0663
+
+Cool Shades
+80051C96 0663
+
+Lapis Earrings
+80051CAA 0663
+
+Gold Earrings
+80051CBE 0663
+
+Backpack
+80051CD2 0663
+
+Cute T-Shirt
+80051CE6 0663
+
+Handkerchief
+80051CFA 0663
+
+Silk Kerchief
+80051D0E 0663
+
+Yellow Scarf
+80051D22 0663
+
+Cloth Purse
+80051D36 0663
+
+Silk Purse
+80051D4A 0663
+
+Simple Purse
+80051D5E 0663
+
+Fanny Pack
+80051D72 0663
+
+Luxurious Bag
+80051D86 0663
+
+Fine Bag
+80051D9A 0663
+
+Leopard Bag
+80051DAE 0663
+
+Leather Bag
+80051DC2 0663
+
+M.Sword
+80051DD6 0063
+
+Claymore
+80051DEA 0063
+
+Katana
+80051DFE 0063
+
+S.Knife
+80051E12 0063
+
+Hammer
+80051E26 0063
+
+Rapier
+80051E3A 0063
+
+Needle
+80051E4E 0063
+
+Rusty Sword
+80051E62 0063
+
+Rusty Axe
+80051E76 0063
+
+Rusty Katana
+80051E8A 0063
+
+Rusty Knife
+80051E9E 0063
+
+Rusty Stick
+80051EB2 0063
+
+Blunt Sword
+80051EC6 0063
+
+Rags
+80051EDA 0063
+
+S.Knight
+80051EEE 0063
+
+Great Axe
+80051F02 0063
+
+Misame
+80051F16 0063
+
+A.Heart
+80051F2A 0063
+
+GaiaMaul
+80051F3E 0063
+
+GaleEpee
+80051F52 0063
+
+School Girl
+80051F66 0063
+
+Broken Sword
+80051F7A 0063
+
+Broken Sword (2)
+80051F8E 0063
+
+Dark Sword
+80051FA2 0063
+
+Disco Dancer
+80051FB6 0063
+
+Soldier
+80051FCA 0063
+
+China Girl
+80051FDE 0063
+
+Nun
+80051FF2 0063
+
+Nurse
+80052006 0063
+
+Bunny Girl
+8005201A 0063

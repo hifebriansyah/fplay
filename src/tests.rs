@@ -166,12 +166,45 @@ async fn stays_inside_its_folders() {
 #[tokio::test]
 async fn serves_the_scripts() {
     let dir = Dir::new("scripts");
-    for url in ["/disc.js", "/states.js", "/mods.js"] {
+    for url in ["/disc.js", "/states.js", "/mods.js", "/cheats.js"] {
         let (status, headers, body) = dir.get(url).await;
         assert_eq!(status, 200, "{url}");
         let kind = headers["content-type"].to_str().unwrap();
         assert!(kind.starts_with("text/javascript"), "{url}: {kind}");
         assert!(body.contains("export class"), "{url}");
+    }
+}
+
+/// The core drops a whole cheat over one bad line, or stops at a code it does not know.
+#[tokio::test]
+async fn serves_cheats_the_core_understands() {
+    const TYPES: [&str; 18] = [
+        "10", "11", "1F", "20", "21", "30", "50", "80", "C2", "D0", "D1", "D2", "D3", "D4", "E0",
+        "E1", "E2", "E3",
+    ];
+    let dir = Dir::new("cheats");
+    assert_eq!(dir.get("/cheats/nothing.txt").await.0, 404);
+    for (name, _) in CHEATS {
+        let (status, _, list) = dir.get(&format!("/cheats/{name}")).await;
+        assert_eq!(status, 200, "{name}");
+        let is_hex = |s: &str| s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'A'..=b'F'));
+        let mut lines = list
+            .lines()
+            .filter(|l| !l.is_empty() && !l.starts_with(['#', '@']))
+            .peekable();
+        assert!(lines.peek().unwrap().starts_with("= "), "{name}");
+        while let Some(title) = lines.next() {
+            if title.starts_with("= ") {
+                continue;
+            }
+            let mut codes = 0;
+            while let Some(code) = lines.next_if(|l| l.len() == 13 && is_hex(&l[..8])) {
+                assert!(TYPES.contains(&&code[..2]), "{name}: {title}: {code}");
+                assert!(is_hex(&code[9..]), "{name}: {title}: {code}");
+                codes += 1;
+            }
+            assert!(codes > 0, "{name}: {title} has no codes");
+        }
     }
 }
 

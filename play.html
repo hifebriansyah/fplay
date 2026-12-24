@@ -61,6 +61,31 @@
     .slots .picture { aspect-ratio: 4 / 3; overflow: hidden; border-radius: 6px; background: #000; }
     .slots img { display: block; width: 100%; height: 100%; object-fit: contain; }
     .slots small, #continue small { display: block; color: #b9b6c6; font-size: 12px; }
+    #cheats { width: min(560px, calc(100vw - 32px)); height: min(720px, calc(100dvh - 32px)); box-sizing: border-box; padding: 0; border: 1px solid #3a3745; border-radius: 14px; background: #18171c; color: inherit; font-size: 14px; }
+    #cheats[open] { display: flex; flex-direction: column; }
+    #cheats::backdrop { background: #000a; }
+    #cheats header { display: flex; align-items: center; gap: 12px; padding: 14px 14px 10px 20px; }
+    #cheats h2 { margin: 0; font-size: 18px; }
+    #cheats input[type="search"] { flex: 1; min-width: 0; height: 40px; box-sizing: border-box; padding: 0 12px; border: 1px solid #3a3745; border-radius: 8px; background: #26242d; color: inherit; font: inherit; font-size: 16px; }
+    #cheats button { font: inherit; color: inherit; cursor: pointer; }
+    #cheats .close { display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; }
+    #cheats .close svg { width: 20px; height: 20px; }
+    #cheats .list { flex: 1; overflow: auto; padding: 0 20px; }
+    #cheats summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; border-top: 1px solid #2a2833; font-weight: 600; cursor: pointer; }
+    #cheats summary::-webkit-details-marker { display: none; }
+    #cheats summary small { color: #b9b6c6; font-size: 12px; font-weight: 400; font-variant-numeric: tabular-nums; }
+    #cheats summary small.on { color: #a5b4fc; font-weight: 600; }
+    #cheats label { display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 0 0 0 4px; line-height: 1.35; cursor: pointer; }
+    #cheats label input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: #6366f1; }
+    #cheats [hidden] { display: none; }
+    #cheats p { margin: 0; color: #b9b6c6; font-size: 12px; line-height: 1.5; }
+    #cheats .none { padding: 24px 0; font-size: 14px; text-align: center; }
+    #cheats footer { display: grid; gap: 10px; padding: 12px 20px 16px; border-top: 1px solid #3a3745; }
+    #cheats footer div { display: flex; align-items: center; gap: 8px; }
+    #cheats .total { flex: 1; }
+    #cheats footer button { min-height: 40px; padding: 0 14px; border: 0; border-radius: 8px; background: #26242d; }
+    #cheats footer button:disabled { opacity: .45; cursor: default; }
+    #cheats :focus-visible { outline: 2px solid #6366f1; outline-offset: 1px; }
     #continue { position: fixed; z-index: 10; bottom: max(64px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 8px 8px 8px 12px; border: 1px solid #3a3745; border-radius: 12px; background: #18171cf2; font-size: 14px; }
     #continue[hidden] { display: none; }
     #continue img { height: 44px; border-radius: 5px; }
@@ -118,11 +143,28 @@
     </header>
     <div class="slots"></div>
   </dialog>
+  <dialog id="cheats" aria-labelledby="cheats-title">
+    <header>
+      <h2 id="cheats-title">Cheats</h2>
+      <input type="search" placeholder="Search" aria-label="Search cheats" autocomplete="off" spellcheck="false">
+      <button type="button" class="close" aria-label="Close">
+        <!-- Lucide x (ISC) -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="list"></div>
+    <p class="none" hidden>No cheat with that name.</p>
+    <footer>
+      <p>Cheats change what you save. Save to a slot first, and switch on a few at a time: some can freeze the game.</p>
+      <div><span class="total" role="status"></span><button type="button" class="typed">Type a code</button><button type="button" class="off">Turn all off</button></div>
+    </footer>
+  </dialog>
 
   <script type="module">
     import { Disc } from "/disc.js";
     import { States } from "/states.js";
     import { Mods } from "/mods.js";
+    import { Cheats } from "/cheats.js";
 
     const SAVES = "/data/saves/"; // where EmulatorJS keeps saves, backed by IndexedDB
     const SYNC_EVERY = 10_000;
@@ -510,6 +552,7 @@
       const saves = game.system === "ps1" ? memoryCard(name, versions) : memoryStick(versions);
 
       const mods = new Mods(game);
+      const cheats = new Cheats(game);
       const data = `/ejs/${ejs}/`;
       Object.assign(window, {
         EJS_player: "#game",
@@ -549,6 +592,7 @@
           useFilter(mods);
           mods.start();
           states.start();
+          cheats.start().catch(console.error); // without the list, the emulator's own menu opens
           if (disc) showRing(disc);
           fixPadButtons();
           try {
