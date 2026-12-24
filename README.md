@@ -116,8 +116,17 @@ disk space, but not download time or browser RAM.
 - PS1 memory cards and PSP save data are copied to `saves/` on mf-asus every 10
   seconds, when the tab is hidden, and when you go back to the list. They are
   loaded from there when a game starts, in any browser.
-- The save state and load state buttons keep one state per game, also in
-  `saves/`. The quick save slots stay in memory and are lost on leaving.
+- The save state and load state buttons open eight slots per game, each with a
+  picture and the time, also in `saves/`. The emulator's own quick save slots stay in
+  memory and are lost on leaving.
+- The **Auto** slot is saved every 5 seconds while playing, and when you go back to
+  the list. On a slow network it is saved less often. When a game starts, a bar offers
+  to continue from it. Until you choose (or for a minute) Auto is left alone. After
+  that the Auto of the time before is kept as **Auto, last time**, so starting a game
+  from the beginning does not lose it. Doing that twice does.
+- States are compressed and sent by a separate thread (`states.js`), so saving does
+  not disturb the game. One takes about 2 MB for PS1 and less than 1 MB for a small
+  PSP program. They belong to the emulator core that made them.
 - A save made in another browser is never overwritten. If two browsers changed the
   same save, the one on the server is used and the other is kept next to it as
   `<name>.conflict-<time>`.
@@ -175,7 +184,7 @@ cargo test
 | `src/main.rs` | Server, caching, saves, stopping when idle |
 | `src/games.rs` | Finds games and writes cue sheets |
 | `src/chd_iso.rs` | Unpacks PSP `.chd` images |
-| `index.html`, `play.html`, `disc.js` | The list, the player and disc streaming, built into the binary |
+| `index.html`, `play.html`, `disc.js`, `states.js` | The list, the player, disc streaming and save states, built into the binary |
 | `vendor.sh`, `vendor.sha256` | Downloads EmulatorJS, with checksums |
 | `fplay.socket`, `fplay.service` | The systemd user units |
 | `deploy.sh` | Pull, build and restart on mf-asus |

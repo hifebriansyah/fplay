@@ -23,7 +23,7 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, UNIX_EPOCH},
 };
 use tokio::{
     fs,
@@ -319,6 +319,8 @@ async fn library(State(app): Shared) -> Result<impl IntoResponse, Error> {
 struct Save {
     path: String,
     version: String,
+    /// When it was saved, in seconds since 1970.
+    time: u64,
 }
 
 fn list_saves(root: &Path, dir: &Path, saves: &mut Vec<Save>) {
@@ -333,6 +335,11 @@ fn list_saves(root: &Path, dir: &Path, saves: &mut Vec<Save>) {
             saves.push(Save {
                 path: name.to_string_lossy().into_owned(),
                 version: etag(&meta),
+                time: meta
+                    .modified()
+                    .ok()
+                    .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+                    .map_or(0, |t| t.as_secs()),
             });
         }
     }
@@ -446,6 +453,10 @@ fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
         .route("/", get(async || page(include_str!("../index.html"))))
         .route("/play", get(async || page(include_str!("../play.html"))))
         .route("/disc.js", get(async || script(include_str!("../disc.js"))))
+        .route(
+            "/states.js",
+            get(async || script(include_str!("../states.js"))),
+        )
         .route("/api/games", get(library))
         .route("/api/saves", get(saves))
         .route("/saves/{*path}", get(load).put(store))

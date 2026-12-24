@@ -164,6 +164,18 @@ async fn stays_inside_its_folders() {
 }
 
 #[tokio::test]
+async fn serves_the_scripts() {
+    let dir = Dir::new("scripts");
+    for url in ["/disc.js", "/states.js"] {
+        let (status, headers, body) = dir.get(url).await;
+        assert_eq!(status, 200, "{url}");
+        let kind = headers["content-type"].to_str().unwrap();
+        assert!(kind.starts_with("text/javascript"), "{url}: {kind}");
+        assert!(body.contains("export class"), "{url}");
+    }
+}
+
+#[tokio::test]
 async fn never_replaces_a_newer_save() {
     let dir = Dir::new("saves");
     let put = async |h: &[(&str, &str)], body| dir.send("PUT", "/saves/ps1/a.srm", h, body).await;
@@ -179,6 +191,7 @@ async fn never_replaces_a_newer_save() {
     assert_eq!(previous, b"one");
     let (_, _, list) = dir.get("/api/saves").await;
     assert_eq!(list.matches("path").count(), 1);
+    assert!(list.contains("\"time\":1"), "{list}");
 }
 
 #[tokio::test]

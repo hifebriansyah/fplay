@@ -43,6 +43,32 @@
     #filter[hidden] { display: none; }
     #back:hover, #back:focus-visible, #filter:hover, #filter:focus-visible { opacity: 1; }
     #back svg, #filter svg { width: 20px; height: 20px; }
+    #states { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; padding: 20px; border: 1px solid #3a3745; border-radius: 14px; background: #18171c; color: inherit; overflow: auto; }
+    #states::backdrop { background: #000a; }
+    #states header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+    #states h2 { margin: 0; font-size: 18px; }
+    #states button, #continue button { font: inherit; color: inherit; cursor: pointer; }
+    #states .close, #continue button + button { display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; }
+    #states .close svg, #continue svg { width: 20px; height: 20px; }
+    .slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+    .slots button { display: grid; gap: 4px; padding: 8px; border: 2px solid transparent; border-radius: 10px; background: #26242d; text-align: left; }
+    .slots button:hover:not(:disabled), .slots button:focus-visible { border-color: #6366f1; outline: 0; }
+    .slots button:disabled { opacity: .45; cursor: default; }
+    .slots button.sure { border-color: #fbbf24; }
+    .slots .picture { aspect-ratio: 4 / 3; overflow: hidden; border-radius: 6px; background: #000; }
+    .slots img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .slots small, #continue small { display: block; color: #b9b6c6; font-size: 12px; }
+    #continue { position: fixed; z-index: 10; bottom: max(64px, env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 8px 8px 8px 12px; border: 1px solid #3a3745; border-radius: 12px; background: #18171cf2; font-size: 14px; }
+    #continue[hidden] { display: none; }
+    #continue img { height: 44px; border-radius: 5px; }
+    #continue img[hidden] { display: none; }
+    #continue button:not(button + button) { min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: #6366f1; font-weight: 600; }
+    @media (max-width: 600px) {
+      #states { padding: 14px; }
+      .slots { grid-template-columns: 1fr 1fr; }
+      #continue { top: 144px; bottom: auto; width: calc(100vw - 32px); }
+      #continue div { flex: 1; }
+    }
     a { color: #a5b4fc; pointer-events: auto; }
     code { padding: 2px 6px; background: #222028; border-radius: 5px; user-select: all; pointer-events: auto; }
   </style>
@@ -69,8 +95,29 @@
     <b></b><span></span>
   </div>
 
+  <div id="continue" hidden>
+    <img alt="">
+    <div>Continue where you were?<small></small></div>
+    <button type="button">Continue</button>
+    <button type="button" aria-label="No, start from the beginning">
+      <!-- Lucide x (ISC) -->
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+    </button>
+  </div>
+  <dialog id="states" aria-labelledby="states-title">
+    <header>
+      <h2 id="states-title"></h2>
+      <button type="button" class="close" aria-label="Close">
+        <!-- Lucide x (ISC) -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="slots"></div>
+  </dialog>
+
   <script type="module">
     import { Disc } from "/disc.js";
+    import { States } from "/states.js";
 
     const SAVES = "/data/saves/"; // where EmulatorJS keeps saves, backed by IndexedDB
     const SYNC_EVERY = 10_000;
@@ -301,7 +348,7 @@
       };
     }
 
-    function keepSynced(saves) {
+    function keepSynced(saves, states) {
       let running = null;
       const sync = () => running ??= saves.sync().catch(console.error).finally(() => { running = null; });
       setInterval(sync, SYNC_EVERY);
@@ -310,22 +357,9 @@
         if (event.metaKey || event.ctrlKey || event.shiftKey) return;
         event.preventDefault();
         await running;
-        await Promise.race([sync(), new Promise((r) => setTimeout(r, 5000))]);
+        await Promise.race([Promise.all([sync(), states.auto()]), new Promise((r) => setTimeout(r, 5000))]);
         location.href = "/";
       });
-    }
-
-    function useStates(system, name) {
-      const key = () => `${system}/states/${name}.${EJS_emulator.getCore()}.state`;
-      window.EJS_onSaveState = async ({ state }) => {
-        const res = await fetch(saveUrl(key()), { method: "PUT", body: state }).catch(() => null);
-        EJS_emulator.displayMessage(res?.ok ? "State saved" : "The state could not be saved");
-      };
-      window.EJS_onLoadState = async () => {
-        const res = await fetch(saveUrl(key())).catch(() => null);
-        if (res?.ok) EJS_emulator.gameManager.loadState(new Uint8Array(await res.arrayBuffer()));
-        EJS_emulator.displayMessage(res?.ok ? "State loaded" : res?.status === 404 ? "No saved state yet" : "The state could not be loaded");
-      };
     }
 
     // --- Picture -----------------------------------------------------------
@@ -458,6 +492,7 @@
           EJS_emulator.functions.exit = [() => EJS_emulator.gameManager.functions.saveSaveFiles()];
           freeSpeed();
           useFilter();
+          states.start();
           if (disc) showRing(disc);
           fixPadButtons();
           try {
@@ -468,10 +503,10 @@
             EJS_emulator.displayMessage("Saves could not be loaded from the server. Reload to try again.", 10_000);
             return;
           }
-          keepSynced(saves);
+          keepSynced(saves, states);
         },
       });
-      useStates(game.system, name);
+      const states = new States({ system: game.system, name, saveUrl });
       window.fplayDisc = disc; // to look at from the console
 
       const script = document.createElement("script");
