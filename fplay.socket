@@ -1,0 +1,8 @@
+[Unit]
+Description=fplay, starts the server when a browser connects
+
+[Socket]
+ListenStream=3006
+
+[Install]
+WantedBy=sockets.target

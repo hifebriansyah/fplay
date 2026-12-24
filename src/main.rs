@@ -1,0 +1,502 @@
+//! fplay: PS1 and PSP games in the browser, played by EmulatorJS. This server
+//! only hands out files and keeps saves. The browser does the emulation.
+
+use axum::{
+    Json, Router,
+    body::Body,
+    extract::{Path as UrlPath, Request, State},
+    http::{HeaderMap, HeaderValue, Method, StatusCode, header},
+    middleware::{self, Next},
+    response::{Html, IntoResponse, Response},
+    routing::get,
+};
+use http_body_util::BodyExt;
+use percent_encoding::{AsciiSet, CONTROLS, utf8_percent_encode};
+use serde::Serialize;
+use std::{
+    env,
+    fmt::Display,
+    fs::Metadata,
+    os::{fd::FromRawFd, unix::fs::MetadataExt},
+    path::{Component, Path, PathBuf},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    },
+    time::{Duration, Instant},
+};
+use tokio::{
+    fs,
+    io::AsyncWriteExt,
+    net::TcpListener,
+    signal::unix::{SignalKind, signal},
+};
+use tower_http::services::ServeFile;
+
+mod chd_iso;
+mod games;
+#[cfg(test)]
+mod tests;
+
+/// The EmulatorJS version, as in vendor.sh.
+const EJS: &str = "4.2.3";
+const FOREVER: &str = "private, max-age=31536000, immutable";
+/// The browser asks every time and gets a 304 if nothing changed.
+const REVALIDATE: &str = "private, no-cache";
+const MAX_SAVE: usize = 256 << 20;
+
+/// Everything has to come from this server. EmulatorJS would otherwise look for
+/// updates and missing cores on its CDN.
+const POLICY: &str = "default-src 'self' blob: data:; \
+    script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; \
+    style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'";
+
+type Error = (StatusCode, &'static str);
+const NOT_FOUND: Error = (StatusCode::NOT_FOUND, "File not found");
+
+fn internal(error: impl Display) -> Error {
+    eprintln!("fplay: {error}");
+    (StatusCode::INTERNAL_SERVER_ERROR, "File operation failed")
+}
+
+/// Changes whenever the file does.
+fn etag(meta: &Metadata) -> String {
+    format!(
+        "\"{:x}-{:x}-{:x}\"",
+        meta.mtime(),
+        meta.mtime_nsec(),
+        meta.len()
+    )
+}
+
+fn url_path(path: &Path) -> String {
+    const KEEP: &AsciiSet = &CONTROLS
+        .add(b' ')
+        .add(b'"')
+        .add(b'#')
+        .add(b'%')
+        .add(b'<')
+        .add(b'>')
+        .add(b'?')
+        .add(b'\\');
+    utf8_percent_encode(&path.to_string_lossy(), KEEP).to_string()
+}
+
+/// Joins a path from a URL, refusing hidden files and anything outside `dir`.
+fn below(dir: &Path, path: &str) -> Result<PathBuf, Error> {
+    let path = Path::new(path);
+    let safe = path.components().all(|c| match c {
+        Component::Normal(name) => !name.to_string_lossy().starts_with('.'),
+        _ => false,
+    });
+    if !safe || path.as_os_str().is_empty() {
+        return Err(NOT_FOUND);
+    }
+    Ok(dir.join(path))
+}
+
+/// Counts what is in progress, so an idle server knows when it can stop.
+struct Activity {
+    open: AtomicUsize,
+    last: Mutex<Instant>,
+}
+
+struct Busy(Arc<Activity>);
+
+impl Activity {
+    fn new() -> Arc<Self> {
+        Arc::new(Self {
+            open: AtomicUsize::new(0),
+            last: Mutex::new(Instant::now()),
+        })
+    }
+
+    fn start(self: &Arc<Self>) -> Busy {
+        self.open.fetch_add(1, Ordering::SeqCst);
+        Busy(self.clone())
+    }
+
+    async fn idle_for(&self, limit: Duration) {
+        loop {
+            let quiet = self.last.lock().unwrap().elapsed();
+            if self.open.load(Ordering::SeqCst) > 0 {
+                tokio::time::sleep(limit).await;
+            } else if quiet < limit {
+                tokio::time::sleep(limit - quiet).await;
+            } else {
+                return;
+            }
+        }
+    }
+}
+
+impl Drop for Busy {
+    fn drop(&mut self) {
+        *self.0.last.lock().unwrap() = Instant::now();
+        self.0.open.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+struct App {
+    root: PathBuf,
+    activity: Arc<Activity>,
+    /// One save is written at a time, so the version check and the write match.
+    saving: tokio::sync::Mutex<()>,
+}
+
+type Shared = State<Arc<App>>;
+
+/// Adds the headers every response needs, and marks the server busy until the
+/// whole body is sent.
+async fn wrap(State(app): Shared, req: Request, next: Next) -> Response {
+    let busy = app.activity.start();
+    let mut res = next.run(req).await;
+    for (name, value) in [
+        ("cross-origin-opener-policy", "same-origin"),
+        ("cross-origin-embedder-policy", "require-corp"),
+        ("cross-origin-resource-policy", "same-origin"),
+        ("content-security-policy", POLICY),
+        ("x-content-type-options", "nosniff"),
+        ("referrer-policy", "no-referrer"),
+    ] {
+        res.headers_mut()
+            .insert(name, HeaderValue::from_static(value));
+    }
+    res.map(|body| {
+        Body::new(body.map_frame(move |frame| {
+            let _ = &busy;
+            frame
+        }))
+    })
+}
+
+fn matches(headers: &HeaderMap, name: header::HeaderName, tag: &str) -> Option<bool> {
+    let value = headers.get(name)?.to_str().ok()?;
+    Some(value.split(',').any(|v| {
+        let v = v.trim();
+        v == "*" || v.trim_start_matches("W/") == tag
+    }))
+}
+
+/// Sends a file with an ETag, answering 304 and ranges.
+async fn send(path: PathBuf, cache: &'static str, mut req: Request) -> Result<Response, Error> {
+    let meta = fs::metadata(&path).await.map_err(|_| NOT_FOUND)?;
+    if !meta.is_file() {
+        return Err(NOT_FOUND);
+    }
+    let tag = etag(&meta);
+    let mut res = if matches(req.headers(), header::IF_NONE_MATCH, &tag) == Some(true) {
+        StatusCode::NOT_MODIFIED.into_response()
+    } else {
+        // Another version than the one the browser has a part of: send all of it.
+        if matches(req.headers(), header::IF_RANGE, &tag) == Some(false) {
+            req.headers_mut().remove(header::RANGE);
+        }
+        ServeFile::new(path)
+            .with_buf_chunk_size(128 * 1024)
+            .try_call(req)
+            .await
+            .map_err(internal)?
+            .map(Body::new)
+    };
+    let headers = res.headers_mut();
+    headers.insert(header::ETAG, HeaderValue::from_str(&tag).unwrap());
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static(cache));
+    Ok(res)
+}
+
+async fn emulator(
+    State(app): Shared,
+    UrlPath(path): UrlPath<String>,
+    req: Request,
+) -> Result<Response, Error> {
+    // The version is part of the URL, so an update never meets an old copy.
+    send(
+        below(&app.root.join("vendor").join(EJS), &path)?,
+        FOREVER,
+        req,
+    )
+    .await
+}
+
+async fn disc(
+    State(app): Shared,
+    UrlPath(path): UrlPath<String>,
+    req: Request,
+) -> Result<Response, Error> {
+    let file = below(&app.root.join("roms"), &path)?;
+    let meta = fs::metadata(&file).await.map_err(|_| NOT_FOUND)?;
+    let current = format!("v={}", etag(&meta).trim_matches('"'));
+    let cache = if req.uri().query() == Some(&current) {
+        FOREVER
+    } else {
+        REVALIDATE
+    };
+    send(file, cache, req).await
+}
+
+/// A PSP .chd as an ISO. Browsers never ask for a part of it.
+async fn iso(
+    State(app): Shared,
+    UrlPath(path): UrlPath<String>,
+    req: Request,
+) -> Result<Response, Error> {
+    let path = path.strip_suffix(".iso").ok_or(NOT_FOUND)?;
+    let file = below(&app.root.join("roms/psp"), path)?;
+    let meta = fs::metadata(&file).await.map_err(|_| NOT_FOUND)?;
+    let tag = etag(&meta);
+    let headers = [
+        (header::ETAG, tag.clone()),
+        (header::CACHE_CONTROL, REVALIDATE.to_owned()),
+    ];
+    if matches(req.headers(), header::IF_NONE_MATCH, &tag) == Some(true) {
+        return Ok((StatusCode::NOT_MODIFIED, headers).into_response());
+    }
+    let iso = tokio::task::spawn_blocking(move || chd_iso::open(&file))
+        .await
+        .map_err(internal)?
+        .map_err(internal)?;
+    let length = [(header::CONTENT_LENGTH, iso.size)];
+    let body = if req.method() == Method::HEAD {
+        Body::empty()
+    } else {
+        iso.into_body()
+    };
+    Ok((headers, length, body).into_response())
+}
+
+async fn bios(
+    State(app): Shared,
+    UrlPath(name): UrlPath<String>,
+    req: Request,
+) -> Result<Response, Error> {
+    send(below(&app.root.join("bios"), &name)?, REVALIDATE, req).await
+}
+
+async fn cue(
+    State(app): Shared,
+    UrlPath(path): UrlPath<String>,
+) -> Result<impl IntoResponse, Error> {
+    let path = path.strip_suffix(".cue").ok_or(NOT_FOUND)?;
+    let file = below(&app.root.join("roms/ps1"), path)?;
+    let text = tokio::task::spawn_blocking(move || games::cue_text(&file))
+        .await
+        .map_err(internal)?
+        .map_err(|_| NOT_FOUND)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], text))
+}
+
+#[derive(Serialize)]
+struct Library {
+    ejs: &'static str,
+    games: Vec<games::Game>,
+    bios: Vec<String>,
+}
+
+async fn library(State(app): Shared) -> Result<impl IntoResponse, Error> {
+    let library = tokio::task::spawn_blocking(move || {
+        let mut bios: Vec<String> = std::fs::read_dir(app.root.join("bios"))
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().is_file())
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|name| !name.starts_with('.') && name.to_lowercase().ends_with(".bin"))
+            .collect();
+        bios.sort();
+        Library {
+            ejs: EJS,
+            games: games::list(&app.root.join("roms")),
+            bios,
+        }
+    })
+    .await
+    .map_err(internal)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(library)))
+}
+
+#[derive(Serialize)]
+struct Save {
+    path: String,
+    version: String,
+}
+
+fn list_saves(root: &Path, dir: &Path, saves: &mut Vec<Save>) {
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let path = entry.path();
+        if entry.file_name().to_string_lossy().starts_with('.') {
+            continue;
+        }
+        if path.is_dir() {
+            list_saves(root, &path, saves);
+        } else if let (Ok(meta), Ok(name)) = (path.metadata(), path.strip_prefix(root)) {
+            saves.push(Save {
+                path: name.to_string_lossy().into_owned(),
+                version: etag(&meta),
+            });
+        }
+    }
+}
+
+async fn saves(State(app): Shared) -> Result<impl IntoResponse, Error> {
+    let saves = tokio::task::spawn_blocking(move || {
+        let root = app.root.join("saves");
+        let mut saves = Vec::new();
+        list_saves(&root, &root, &mut saves);
+        saves
+    })
+    .await
+    .map_err(internal)?;
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(saves)))
+}
+
+async fn load(
+    State(app): Shared,
+    UrlPath(path): UrlPath<String>,
+    req: Request,
+) -> Result<Response, Error> {
+    send(below(&app.root.join("saves"), &path)?, REVALIDATE, req).await
+}
+
+/// Stores a save. `If-Match` (the version the browser started from) or
+/// `If-None-Match: *` (it knows of none) stops it from replacing a newer save
+/// made in another browser.
+async fn store(
+    State(app): Shared,
+    UrlPath(path): UrlPath<String>,
+    req: Request,
+) -> Result<Response, Error> {
+    let file = below(&app.root.join("saves"), &path)?;
+    let name = file.file_name().ok_or(NOT_FOUND)?.to_string_lossy();
+    let part = file.with_file_name(format!(".{name}.part"));
+    let previous = file.with_file_name(format!(".{name}.previous"));
+
+    let _saving = app.saving.lock().await;
+    let current = fs::metadata(&file).await.ok().map(|m| etag(&m));
+    let headers = req.headers();
+    let stale = match &current {
+        Some(tag) => {
+            matches(headers, header::IF_MATCH, tag) == Some(false)
+                || matches(headers, header::IF_NONE_MATCH, tag) == Some(true)
+        }
+        None => headers.contains_key(header::IF_MATCH),
+    };
+    if stale {
+        return Err((StatusCode::PRECONDITION_FAILED, "The save has changed"));
+    }
+
+    fs::create_dir_all(file.parent().ok_or(NOT_FOUND)?)
+        .await
+        .map_err(internal)?;
+    let mut out = fs::File::create(&part).await.map_err(internal)?;
+    let mut body = req.into_body();
+    let mut size = 0;
+    let mut problem = None;
+    while let Some(frame) = body.frame().await {
+        let Ok(frame) = frame else {
+            problem = Some((StatusCode::BAD_REQUEST, "Upload interrupted"));
+            break;
+        };
+        if let Ok(chunk) = frame.into_data() {
+            size += chunk.len();
+            if size > MAX_SAVE {
+                problem = Some((StatusCode::PAYLOAD_TOO_LARGE, "The save is too large"));
+                break;
+            }
+            out.write_all(&chunk).await.map_err(internal)?;
+        }
+    }
+    if size == 0 && problem.is_none() {
+        problem = Some((StatusCode::BAD_REQUEST, "The save is empty"));
+    }
+    if let Some(problem) = problem {
+        drop(out);
+        let _ = fs::remove_file(&part).await;
+        return Err(problem);
+    }
+    out.sync_all().await.map_err(internal)?;
+    drop(out);
+    if current.is_some() {
+        fs::rename(&file, &previous).await.map_err(internal)?;
+    }
+    fs::rename(&part, &file).await.map_err(internal)?;
+    let tag = etag(&fs::metadata(&file).await.map_err(internal)?);
+    Ok((StatusCode::NO_CONTENT, [(header::ETAG, tag)]).into_response())
+}
+
+fn page(html: &'static str) -> impl IntoResponse {
+    ([(header::CACHE_CONTROL, "no-cache")], Html(html))
+}
+
+fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
+    let app = Arc::new(App {
+        root,
+        activity,
+        saving: tokio::sync::Mutex::new(()),
+    });
+    Router::new()
+        .route("/", get(async || page(include_str!("../index.html"))))
+        .route("/play", get(async || page(include_str!("../play.html"))))
+        .route("/api/games", get(library))
+        .route("/api/saves", get(saves))
+        .route("/saves/{*path}", get(load).put(store))
+        .route(&format!("/ejs/{EJS}/{{*path}}"), get(emulator))
+        .route("/disc/{*path}", get(disc))
+        .route("/cue/{*path}", get(cue))
+        .route("/iso/{*path}", get(iso))
+        .route("/bios/{name}", get(bios))
+        .layer(middleware::from_fn_with_state(app.clone(), wrap))
+        .with_state(app)
+}
+
+/// The socket systemd opened for us (see fplay.socket), if it started us.
+fn systemd_socket() -> std::io::Result<Option<TcpListener>> {
+    let is = |name, value: &str| env::var(name).is_ok_and(|v| v == value);
+    if !is("LISTEN_PID", &std::process::id().to_string()) || !is("LISTEN_FDS", "1") {
+        return Ok(None);
+    }
+    // SAFETY: systemd passes the socket as file descriptor 3, and nothing else uses it.
+    let socket = unsafe { std::net::TcpListener::from_raw_fd(3) };
+    socket.set_nonblocking(true)?;
+    TcpListener::from_std(socket).map(Some)
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let root = PathBuf::from(env::var("FPLAY_ROOT").unwrap_or_else(|_| ".".into()));
+    for dir in ["roms/ps1", "roms/psp", "bios", "saves"] {
+        fs::create_dir_all(root.join(dir)).await?;
+    }
+    let idle: Option<u64> = env::var("FPLAY_IDLE_SECONDS")
+        .ok()
+        .map(|v| v.parse())
+        .transpose()?;
+    let activity = Activity::new();
+    // Only stop when idle if systemd is there to start us again.
+    let (listener, idle) = match systemd_socket()? {
+        Some(listener) => (listener, idle),
+        None => {
+            let addr = env::var("FPLAY_ADDR").unwrap_or_else(|_| "127.0.0.1:3006".into());
+            println!("fplay: http://{addr}");
+            (TcpListener::bind(addr).await?, None)
+        }
+    };
+    let quiet = activity.clone();
+    let mut terminate = signal(SignalKind::terminate())?;
+    axum::serve(listener, app(root, activity))
+        .with_graceful_shutdown(async move {
+            let idle = async {
+                match idle {
+                    Some(seconds) => quiet.idle_for(Duration::from_secs(seconds)).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                _ = terminate.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+                _ = idle => {}
+            }
+        })
+        .await?;
+    Ok(())
+}

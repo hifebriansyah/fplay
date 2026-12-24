@@ -1,0 +1,232 @@
+use super::*;
+use std::fs as files;
+use tower::ServiceExt;
+
+struct Dir(PathBuf);
+
+impl Dir {
+    fn new(name: &str) -> Self {
+        let dir = env::temp_dir().join(format!("fplay-{}-{name}", std::process::id()));
+        for sub in ["roms/ps1", "roms/psp", "bios", "saves"] {
+            files::create_dir_all(dir.join(sub)).unwrap();
+        }
+        Self(dir)
+    }
+
+    fn write(&self, path: &str, data: impl AsRef<[u8]>) {
+        let path = self.0.join(path);
+        files::create_dir_all(path.parent().unwrap()).unwrap();
+        files::write(path, data).unwrap();
+    }
+
+    async fn send(
+        &self,
+        method: &str,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: &'static str,
+    ) -> (StatusCode, HeaderMap, String) {
+        let mut req = Request::builder().method(method).uri(url);
+        for (name, value) in headers {
+            req = req.header(*name, *value);
+        }
+        let res = app(self.0.clone(), Activity::new())
+            .oneshot(req.body(Body::from(body)).unwrap())
+            .await
+            .unwrap();
+        let (head, body) = res.into_parts();
+        let body = body.collect().await.unwrap().to_bytes();
+        let body = String::from_utf8_lossy(&body).into_owned();
+        (head.status, head.headers, body)
+    }
+
+    async fn get(&self, url: &str) -> (StatusCode, HeaderMap, String) {
+        self.send("GET", url, &[], "").await
+    }
+}
+
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = files::remove_dir_all(&self.0);
+    }
+}
+
+fn raw_sector(mode: u8) -> Vec<u8> {
+    let mut sector = vec![0xff; 16];
+    sector[0] = 0;
+    sector[11] = 0;
+    sector[15] = mode;
+    sector
+}
+
+#[tokio::test]
+async fn lists_games_without_their_tracks() {
+    let dir = Dir::new("list");
+    dir.write("roms/ps1/Racer/Racer.cue", "FILE \"RACER (Track 1).bin\" BINARY\n  TRACK 01 MODE2/2352\n    INDEX 01 00:00:00\nFILE \"C:\\rips\\racer 2.bin\" BINARY\n  TRACK 02 AUDIO\n");
+    dir.write("roms/ps1/Racer/Racer (Track 1).bin", "one");
+    dir.write("roms/ps1/Racer/Racer 2.bin", "three");
+    dir.write("roms/ps1/Broken.cue", "FILE \"gone.bin\" BINARY\n");
+    dir.write("roms/ps1/Alone.bin", raw_sector(2));
+    dir.write("roms/ps1/notes.txt", "");
+    dir.write("roms/ps1/.hidden.chd", "");
+    dir.write("roms/psp/My_Game #1.cso", "x");
+    dir.write("bios/scph5501.bin", "x");
+
+    let (_, _, body) = dir.get("/api/games").await;
+    let library: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let games = library["games"].as_array().unwrap();
+    let titles: Vec<_> = games.iter().map(|g| g["title"].as_str().unwrap()).collect();
+    assert_eq!(titles, ["Alone", "Broken", "Racer", "My Game #1"]);
+    assert_eq!(library["bios"][0], "scph5501.bin");
+    assert_eq!(games[1]["problem"], "Missing file: gone.bin");
+    assert_eq!(games[2]["size"], 8);
+
+    let (_, _, cue) = dir.get(games[2]["url"].as_str().unwrap()).await;
+    assert!(cue.starts_with("FILE \"track01.bin\" BINARY\r\n  TRACK 01 MODE2/2352"));
+    assert!(cue.contains("FILE \"track02.bin\" BINARY\r\n  TRACK 02 AUDIO"));
+    let (_, _, track) = dir
+        .get(games[2]["tracks"][1]["url"].as_str().unwrap())
+        .await;
+    assert_eq!(track, "three");
+    let (_, headers, disc) = dir.get(games[3]["url"].as_str().unwrap()).await;
+    assert_eq!(disc, "x");
+    assert_eq!(headers["cache-control"], FOREVER);
+}
+
+#[tokio::test]
+async fn makes_cue_sheets_for_raw_images_only() {
+    let dir = Dir::new("cue");
+    dir.write("roms/ps1/a.bin", raw_sector(2));
+    dir.write("roms/ps1/b.iso", raw_sector(1));
+    dir.write("roms/ps1/c.iso", [0; 16]);
+    dir.write("roms/psp/d.iso", raw_sector(1));
+    let (_, _, cue) = dir.get("/cue/a.bin.cue").await;
+    assert!(cue.contains("MODE2/2352"));
+    let (_, _, cue) = dir.get("/cue/b.iso.cue").await;
+    assert!(cue.contains("MODE1/2352"));
+    assert_eq!(dir.get("/cue/c.iso.cue").await.0, 404);
+
+    let (_, _, body) = dir.get("/api/games").await;
+    let library: serde_json::Value = serde_json::from_str(&body).unwrap();
+    let starts: Vec<_> = library["games"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|g| g["url"].as_str().unwrap().split('?').next().unwrap())
+        .collect();
+    assert_eq!(
+        starts,
+        [
+            "/cue/a.bin.cue",
+            "/cue/b.iso.cue",
+            "/disc/ps1/c.iso",
+            "/disc/psp/d.iso"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn sends_isolation_and_cache_headers() {
+    let dir = Dir::new("headers");
+    dir.write("roms/psp/a.iso", "0123456789");
+    let (_, headers, _) = dir.get("/").await;
+    assert_eq!(headers["cross-origin-opener-policy"], "same-origin");
+    assert_eq!(headers["cross-origin-embedder-policy"], "require-corp");
+
+    let (_, headers, _) = dir.get("/disc/psp/a.iso").await;
+    assert_eq!(headers["cache-control"], REVALIDATE);
+    let tag = headers["etag"].to_str().unwrap();
+    let get = async |h: &[(&str, &str)]| dir.send("GET", "/disc/psp/a.iso", h, "").await;
+    assert_eq!(get(&[("if-none-match", tag)]).await.0, 304);
+    let range = ("range", "bytes=2-4");
+    let (status, _, body) = get(&[range, ("if-range", tag)]).await;
+    assert_eq!((status.as_u16(), body.as_str()), (206, "234"));
+    assert_eq!(get(&[range, ("if-range", "\"old\"")]).await.0, 200);
+}
+
+#[tokio::test]
+async fn stays_inside_its_folders() {
+    let dir = Dir::new("paths");
+    dir.write("secret", "x");
+    dir.write("saves/.a.previous", "x");
+    for url in [
+        "/disc/..%2Fsecret",
+        "/disc/ps1/..%2F..%2Fsecret",
+        "/disc/%2Fetc%2Fpasswd",
+        "/bios/..%2Fsecret",
+        "/saves/.a.previous",
+        "/disc/ps1",
+    ] {
+        assert_eq!(dir.get(url).await.0, 404, "{url}");
+    }
+    let (status, ..) = dir.send("PUT", "/saves/..%2Fsecret", &[], "y").await;
+    assert_eq!(status, 404);
+}
+
+#[tokio::test]
+async fn never_replaces_a_newer_save() {
+    let dir = Dir::new("saves");
+    let put = async |h: &[(&str, &str)], body| dir.send("PUT", "/saves/ps1/a.srm", h, body).await;
+    let (status, headers, _) = put(&[("if-none-match", "*")], "one").await;
+    assert_eq!(status, 204);
+    let first = headers["etag"].to_str().unwrap();
+    assert_eq!(put(&[("if-none-match", "*")], "other").await.0, 412);
+    assert_eq!(put(&[("if-match", first)], "second").await.0, 204);
+    assert_eq!(put(&[("if-match", first)], "stale").await.0, 412);
+    assert_eq!(put(&[], "").await.0, 400);
+    assert_eq!(dir.get("/saves/ps1/a.srm").await.2, "second");
+    let previous = files::read(dir.0.join("saves/ps1/.a.srm.previous")).unwrap();
+    assert_eq!(previous, b"one");
+    let (_, _, list) = dir.get("/api/saves").await;
+    assert_eq!(list.matches("path").count(), 1);
+}
+
+#[tokio::test]
+async fn is_busy_until_the_body_is_sent() {
+    let dir = Dir::new("busy");
+    let activity = Activity::new();
+    let req = Request::builder().uri("/").body(Body::empty()).unwrap();
+    let res = app(dir.0.clone(), activity.clone())
+        .oneshot(req)
+        .await
+        .unwrap();
+    assert_eq!(activity.open.load(Ordering::SeqCst), 1);
+    drop(res);
+    assert_eq!(activity.open.load(Ordering::SeqCst), 0);
+    activity.idle_for(Duration::from_millis(5)).await;
+}
+
+/// Both images hold 100 sectors, filled with the numbers 1 to 100.
+#[tokio::test]
+async fn unpacks_psp_chd_images() {
+    let dir = Dir::new("chd");
+    dir.write("roms/psp/dvd.chd", include_bytes!("../testdata/dvd.chd"));
+    dir.write("roms/psp/cd.chd", include_bytes!("../testdata/cd.chd"));
+    dir.write("roms/psp/broken.chd", "not a chd");
+    let (_, _, body) = dir.get("/api/games").await;
+    assert!(body.contains("/iso/dvd.chd.iso"));
+    for name in ["dvd", "cd"] {
+        let url = format!("/iso/{name}.chd.iso");
+        let req = Request::builder().uri(&url).body(Body::empty()).unwrap();
+        let res = app(dir.0.clone(), Activity::new())
+            .oneshot(req)
+            .await
+            .unwrap();
+        let length = res.headers()["content-length"].clone();
+        let data = res.into_body().collect().await.unwrap().to_bytes();
+        assert_eq!(length.to_str().unwrap(), data.len().to_string(), "{name}");
+        assert_eq!(data.len(), 100 * 2048, "{name}");
+        assert!(
+            data.chunks(2048)
+                .zip(1..)
+                .all(|(s, n)| s.iter().all(|b| *b == n)),
+            "{name}"
+        );
+        let (_, headers, body) = dir.send("HEAD", &url, &[], "").await;
+        assert_eq!((&headers["content-length"], body.as_str()), (&length, ""));
+        let tag = headers["etag"].to_str().unwrap();
+        let again = dir.send("GET", &url, &[("if-none-match", tag)], "").await;
+        assert_eq!(again.0, 304);
+    }
+    assert_eq!(dir.get("/iso/broken.chd.iso").await.0, 500);
+}

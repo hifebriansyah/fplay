@@ -1,0 +1,280 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>fplay</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { color-scheme: dark; }
+    html, body { height: 100%; margin: 0; overflow: hidden; background: #000; color: #f3f2f7; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    #stage { position: fixed; inset: 0; }
+    #message { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; line-height: 1.6; white-space: pre-line; pointer-events: none; }
+    #message:empty { display: none; }
+    #back {
+      position: fixed; z-index: 10; top: max(12px, env(safe-area-inset-top)); left: max(12px, env(safe-area-inset-left));
+      display: grid; place-content: center; width: 44px; height: 44px; border-radius: 50%;
+      background: #18171ccc; color: inherit; opacity: .7;
+    }
+    #back:hover, #back:focus-visible { opacity: 1; }
+    #back svg { width: 20px; height: 20px; }
+    a { color: #a5b4fc; pointer-events: auto; }
+    code { padding: 2px 6px; background: #222028; border-radius: 5px; user-select: all; pointer-events: auto; }
+  </style>
+</head>
+<body>
+  <div id="stage"><div id="game"></div></div>
+  <div id="message" role="status">Loading…</div>
+  <a id="back" href="/" aria-label="Back to games">
+    <!-- Lucide arrow-left (ISC) -->
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
+  </a>
+
+  <script type="module">
+    const SAVES = "/data/saves/"; // where EmulatorJS keeps saves, backed by IndexedDB
+    const SYNC_EVERY = 10_000;
+    const message = document.querySelector("#message");
+    const params = new URLSearchParams(location.search);
+
+    const getJson = async (url) => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      return res.json();
+    };
+    const saveUrl = (key) => `/saves/${key.split("/").map(encodeURIComponent).join("/")}`;
+
+    async function download(url, onProgress) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Could not load ${url}`);
+      const data = new Uint8Array(Number(res.headers.get("content-length")));
+      let done = 0;
+      for (const reader = res.body.getReader(); ;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        data.set(chunk.value, done);
+        done += chunk.value.length;
+        onProgress?.(chunk.value.length);
+      }
+      if (done !== data.length) throw new Error(`${url} was cut off`);
+      return data;
+    }
+
+    // --- Saves -------------------------------------------------------------
+    // The server has the main copy. For each save, localStorage remembers the
+    // server version this browser last had and a hash of its content, which
+    // tells who has something new.
+
+    const hash = (data) => {
+      let h = 0x811c9dc5;
+      for (const byte of data) h = Math.imul(h ^ byte, 0x01000193);
+      return `${h >>> 0}-${data.length}`;
+    };
+    const markKey = (key) => `fplay:save:${key}`;
+    const getMark = (key) => JSON.parse(localStorage.getItem(markKey(key)));
+    const setMark = (key, version, data) =>
+      localStorage.setItem(markKey(key), JSON.stringify({ version, hash: hash(data) }));
+
+    /** What this browser should use for a save: new data from the server, or null to keep its own. */
+    async function fromServer(key, version, local) {
+      const mark = getMark(key);
+      if (!version) {
+        localStorage.removeItem(markKey(key));
+        return null;
+      }
+      if (local && mark?.version === version) return null;
+      const data = await download(saveUrl(key));
+      if (local && hash(local) !== mark?.hash && hash(local) !== hash(data)) {
+        // Both changed. The server wins, and this browser's copy is put next to it.
+        await fetch(saveUrl(`${key}.conflict-${Date.now()}`), { method: "PUT", body: local });
+      }
+      setMark(key, version, data);
+      return data;
+    }
+
+    const refused = new Set();
+    async function toServer(key, data) {
+      const mark = getMark(key);
+      if (!data.length || refused.has(key) || mark?.hash === hash(data)) return;
+      const headers = mark ? { "If-Match": mark.version } : { "If-None-Match": "*" };
+      const res = await fetch(saveUrl(key), { method: "PUT", body: data, headers });
+      if (res.ok) {
+        setMark(key, res.headers.get("etag"), data);
+      } else if (res.status === 412) {
+        refused.add(key);
+        EJS_emulator.displayMessage("Another browser saved this game too. This save stays in this browser until you reload.", 8000);
+      } else {
+        throw new Error(`Saving failed: ${res.status}`);
+      }
+    }
+
+    const read = (FS, path) => FS.analyzePath(path).exists ? new Uint8Array(FS.readFile(path)) : null;
+    function filesBelow(FS, dir) {
+      if (!FS.analyzePath(dir).exists) return [];
+      return FS.readdir(dir).filter((n) => n !== "." && n !== "..").flatMap((name) => {
+        const path = `${dir.replace(/\/$/, "")}/${name}`;
+        return FS.isDir(FS.stat(path).mode) ? filesBelow(FS, path) : [path];
+      });
+    }
+
+    /** PS1: one memory card per game. All discs of a game share it. */
+    function memoryCard(name, versions) {
+      const key = `ps1/${name}.srm`;
+      return {
+        async restore() {
+          const manager = EJS_emulator.gameManager;
+          const path = manager.getSaveFilePath();
+          const data = await fromServer(key, versions.get(key), read(manager.FS, path));
+          if (!data) return;
+          manager.writeFile(path, data);
+          manager.functions.loadSaveFiles();
+        },
+        async sync() {
+          const manager = EJS_emulator.gameManager;
+          manager.functions.saveSaveFiles();
+          const data = read(manager.FS, manager.getSaveFilePath());
+          if (data) await toServer(key, data);
+        },
+      };
+    }
+
+    /** PSP: the memory stick's SAVEDATA folder, shared by all games as on a real PSP. */
+    function memoryStick(versions) {
+      const root = "psp/memstick/";
+      const isSave = (path) => path.includes("/SAVEDATA/") && !/\.conflict-\d+$/.test(path);
+      const incoming = [...versions].filter(([key]) => key.startsWith(root) && isSave(key));
+      return {
+        async restore() {
+          const { FS } = EJS_emulator.gameManager;
+          for (const [key, version] of incoming) {
+            const path = SAVES + key.slice(root.length);
+            const data = await fromServer(key, version, read(FS, path));
+            if (data) EJS_emulator.gameManager.writeFile(path, data);
+          }
+        },
+        async sync() {
+          const { FS } = EJS_emulator.gameManager;
+          for (const path of filesBelow(FS, SAVES).filter(isSave)) {
+            await toServer(root + path.slice(SAVES.length), read(FS, path));
+          }
+        },
+      };
+    }
+
+    function keepSynced(saves) {
+      let running = null;
+      const sync = () => running ??= saves.sync().catch(console.error).finally(() => { running = null; });
+      setInterval(sync, SYNC_EVERY);
+      document.addEventListener("visibilitychange", () => { if (document.hidden) sync(); });
+      document.querySelector("#back").addEventListener("click", async (event) => {
+        if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        event.preventDefault();
+        await running;
+        await Promise.race([sync(), new Promise((r) => setTimeout(r, 5000))]);
+        location.href = "/";
+      });
+    }
+
+    function useStates(system, name) {
+      const key = () => `${system}/states/${name}.${EJS_emulator.getCore()}.state`;
+      window.EJS_onSaveState = async ({ state }) => {
+        const res = await fetch(saveUrl(key()), { method: "PUT", body: state }).catch(() => null);
+        EJS_emulator.displayMessage(res?.ok ? "State saved" : "The state could not be saved");
+      };
+      window.EJS_onLoadState = async () => {
+        const res = await fetch(saveUrl(key())).catch(() => null);
+        if (res?.ok) EJS_emulator.gameManager.loadState(new Uint8Array(await res.arrayBuffer()));
+        EJS_emulator.displayMessage(res?.ok ? "State loaded" : res?.status === 404 ? "No saved state yet" : "The state could not be loaded");
+      };
+    }
+
+    // --- Start -------------------------------------------------------------
+
+    function explainIsolation() {
+      const local = `http://localhost:3006/play${location.search}`;
+      const command = document.createElement("code");
+      command.textContent = `ssh -N -L 3006:localhost:3006 mf@${location.hostname}`;
+      const link = document.createElement("a");
+      link.href = link.textContent = local;
+      message.replaceChildren("PSP games need a secure page, so they only run over localhost.\nRun this on your computer:\n", command, "\nthen open\n", link);
+    }
+
+    /** Files to put next to the disc: its tracks, and for PS1 every BIOS, so the core picks by region. */
+    async function loadFiles(game, bios) {
+      const wanted = [
+        ...game.tracks,
+        ...(game.system === "ps1" ? bios.map((n) => ({ name: n.toLowerCase(), url: `/bios/${encodeURIComponent(n)}`, size: 0 })) : []),
+      ];
+      const total = wanted.reduce((sum, f) => sum + f.size, 0);
+      let done = 0;
+      const files = [];
+      for (const { name, url } of wanted) {
+        files.push([name, await download(url, (n) => {
+          done += n;
+          if (total) message.textContent = `Loading disc ${Math.min(100, Math.floor(done / total * 100))}%`;
+        })]);
+      }
+      return files;
+    }
+
+    async function start() {
+      const [{ ejs, games, bios }, saveList] = await Promise.all([getJson("/api/games"), getJson("/api/saves")]);
+      const game = games.find((g) => g.system === params.get("system") && g.path === params.get("game"));
+      if (!game || game.problem) throw new Error(game?.problem ?? "This game is not there any more.");
+      document.title = `${game.title} · fplay`;
+      if (game.system === "psp" && !crossOriginIsolated) return explainIsolation();
+
+      let files = await loadFiles(game, bios);
+      const versions = new Map(saveList.map((s) => [s.path, s.version]));
+      const name = game.title.replace(/\s*[([](disc|disk|cd)\s*\d+[^)\]]*[)\]]/i, "").replace(/^\.+/, "");
+      const saves = game.system === "ps1" ? memoryCard(name, versions) : memoryStick(versions);
+
+      const data = `/ejs/${ejs}/`;
+      Object.assign(window, {
+        EJS_player: "#game",
+        EJS_pathtodata: data,
+        EJS_core: game.system === "ps1" ? "psx" : "psp",
+        EJS_gameUrl: game.url,
+        EJS_gameName: game.title,
+        EJS_color: "#6366f1",
+        EJS_alignStartButton: "center",
+        EJS_threads: game.system === "psp", // ppsspp needs them, the PS1 cores do not
+        EJS_disableAutoLang: false, // false is what turns the language lookup off
+        EJS_Buttons: { netplay: false, exitEmulation: false }, // the back button does that
+        EJS_ready() {
+          message.textContent = "";
+          EJS_emulator.on("saveDatabaseLoaded", (FS) => {
+            for (const [file, content] of files) FS.writeFile(`/${file}`, content);
+            files = null;
+          });
+        },
+        async EJS_onGameStart() {
+          // On leaving, EmulatorJS 4.2.3 unmounts the save folder while a sync is
+          // still queued, which then empties this browser's copy of the saves.
+          EJS_emulator.functions.exit = [() => EJS_emulator.gameManager.functions.saveSaveFiles()];
+          try {
+            await saves.restore();
+          } catch (error) {
+            // Without the server's save, syncing could only do harm.
+            console.error(error);
+            EJS_emulator.displayMessage("Saves could not be loaded from the server. Reload to try again.", 10_000);
+            return;
+          }
+          keepSynced(saves);
+        },
+      });
+      useStates(game.system, name);
+
+      const loader = document.createElement("script");
+      loader.src = `${data}loader.js`;
+      loader.onerror = () => { message.textContent = "The emulator files are missing. Run vendor.sh on the server."; };
+      document.body.append(loader);
+    }
+
+    start().catch((error) => {
+      console.error(error);
+      message.textContent = error.message;
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+[Unit]
+Description=fplay, PS1 and PSP games in the browser
+Requires=fplay.socket
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/fplay
+Environment=FPLAY_ROOT=%h/fplay
+# Stop after 5 quiet minutes. The socket starts it again when needed.
+Environment=FPLAY_IDLE_SECONDS=300
+# Fewer malloc arenas, less RAM.
+Environment=MALLOC_ARENA_MAX=1
+Restart=on-failure
+RestartSec=3s

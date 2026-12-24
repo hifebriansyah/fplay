@@ -1,0 +1,145 @@
+# fplay
+
+Play PS1 and PSP games in the browser, served from mf-asus. The emulators
+([EmulatorJS](https://emulatorjs.org) 4.2.3) run in the browser. The server is a
+small Rust program that only hands out files and keeps saves.
+
+There is no login. Keep it on a trusted network.
+
+## Open it
+
+- **PS1:** <http://mf-asus.local:3006>, from any device on the network.
+- **PSP:** the PSP emulator needs `SharedArrayBuffer`, which browsers only allow
+  on HTTPS or localhost. Make a tunnel on the computer you play on:
+
+  ```sh
+  ssh -N -L 3006:localhost:3006 mf@mf-asus.local
+  ```
+
+  Then open <http://localhost:3006> in Chrome, Edge or Firefox. PS1 works there
+  too. The browser counts it as another site than `mf-asus.local`, but both use
+  the saves on the server.
+
+## Add games
+
+Everything goes in `~/fplay` on mf-asus. Reload the page to see new games.
+
+| Folder | Files |
+|---|---|
+| `roms/ps1/` | `.chd`, `.cue` with its `.bin` files, a lone `.bin`, `.iso` |
+| `roms/psp/` | `.iso`, `.cso`, `.chd` |
+| `bios/` | PS1 BIOS, for example `scph5501.bin` |
+
+```sh
+scp "Game.chd" mf@mf-asus.local:fplay/roms/ps1/
+```
+
+Subfolders are fine. A PS1 `.bin` that is part of a `.cue` is not listed on its own.
+
+**BIOS:** use your own dump, named as usual: `scph1001.bin` or `scph5501.bin`
+(US), `scph5502.bin` (Europe), `scph5500.bin` (Japan). The emulator picks one by
+the region of the game. Without any, a built-in replacement is used and some games
+do not start. The PSP needs no BIOS.
+
+**PS1 emulators:** `pcsx_rearmed` is the default. `mednafen_psx_hw` is more exact
+but slower, and can be chosen in the settings menu during a game. It needs a BIOS
+named `scph5500.bin`, `scph5501.bin` or `scph5502.bin`, matching the game's region.
+
+**Games on several discs:** each disc is its own entry. If the names differ only
+in `(Disc 1)`, `(Disc 2)`, they share a memory card. Save, go back, and start the
+next disc.
+
+## Make images smaller
+
+The browser downloads the whole image and keeps it in RAM, so smaller images start
+faster and use less memory.
+
+PS1, `.cue` and `.bin` to `.chd`, with `chdman` (`sudo apt install mame-tools`, or
+`brew install rom-tools` on the Mac):
+
+```sh
+chdman createcd -i "Game.cue" -o "Game.chd"
+```
+
+PSP, `.iso` to `.cso` (`sudo apt install ciso`):
+
+```sh
+ciso 9 "Game.iso" "Game.cso"
+```
+
+For PSP, prefer `.cso` over `.chd`. The PSP emulator in EmulatorJS 4.2.3 is built
+without CHD support, so the server unpacks a `.chd` while sending it. That saves
+disk space, but not download time or browser RAM.
+
+## Saves
+
+- PS1 memory cards and PSP save data are copied to `saves/` on mf-asus every 10
+  seconds, when the tab is hidden, and when you go back to the list. They are
+  loaded from there when a game starts, in any browser.
+- The save state and load state buttons keep one state per game, also in
+  `saves/`. The quick save slots stay in memory and are lost on leaving.
+- A save made in another browser is never overwritten. If two browsers changed the
+  same save, the one on the server is used and the other is kept next to it as
+  `<name>.conflict-<time>`.
+- The version before the last one is kept as `.<name>.previous`.
+- A PSP save deleted inside a game comes back until it is also deleted in
+  `saves/psp/memstick/`.
+
+`roms/`, `bios/` and `saves/` are inside the checkout but ignored by git. Never run
+`git clean -x` there: it would delete them.
+
+## Caching
+
+- Emulator files and disc images have a version in their URL, so the browser keeps
+  them without asking again. EmulatorJS also stores images up to 1 GB in IndexedDB.
+  Clear them with its cache manager button.
+- Everything has an `ETag`, so a file that did change is downloaded again.
+- A content security policy blocks every other host. EmulatorJS would otherwise
+  contact its CDN.
+
+## RAM
+
+systemd listens on port 3006 and starts the server when a browser connects. The
+server stops after 5 minutes without requests, so it uses no RAM when nobody plays.
+
+## Deploy
+
+Push to `main`, then:
+
+```sh
+ssh mf@mf-asus.local '~/fplay/deploy.sh'
+```
+
+It pulls the latest commit, downloads missing EmulatorJS files (checked against
+`vendor.sha256`), tests, builds and restarts. If the new build does not answer, it
+puts the previous one back. Do not edit files in `~/fplay`: the script refuses to
+run over local changes.
+
+Logs: `journalctl --user -u fplay -n 50`
+
+## Develop
+
+Needs Rust 1.93 or newer.
+
+```sh
+./vendor.sh   # EmulatorJS files, 25 MB
+cargo run     # http://127.0.0.1:3006, with roms/, bios/ and saves/ in this folder
+cargo test
+```
+
+| File | What it is |
+|---|---|
+| `src/main.rs` | Server, caching, saves, stopping when idle |
+| `src/games.rs` | Finds games and writes cue sheets |
+| `src/chd_iso.rs` | Unpacks PSP `.chd` images |
+| `index.html`, `play.html` | The list and the player, built into the binary |
+| `vendor.sh`, `vendor.sha256` | Downloads EmulatorJS, with checksums |
+| `fplay.socket`, `fplay.service` | The systemd user units |
+| `deploy.sh` | Pull, build and restart on mf-asus |
+| `testdata/` | Two tiny CHD images for the tests, with generated content |
+
+| Variable | Default | |
+|---|---|---|
+| `FPLAY_ROOT` | `.` | Folder with `vendor`, `roms`, `bios` and `saves` |
+| `FPLAY_ADDR` | `127.0.0.1:3006` | Address, when not started by systemd |
+| `FPLAY_IDLE_SECONDS` | never | Stop after this many quiet seconds, only under systemd |
