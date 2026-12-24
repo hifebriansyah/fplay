@@ -12,6 +12,17 @@
     #stage { position: fixed; inset: 0; }
     #message { position: fixed; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; line-height: 1.6; white-space: pre-line; pointer-events: none; }
     #message:empty { display: none; }
+    #loader { position: fixed; inset: 0; display: grid; place-content: center; grid-template-columns: min(420px, calc(100vw - 48px)); gap: 14px; pointer-events: none; }
+    #loader[hidden] { display: none; }
+    #loader h1 { margin: 0; font-size: 20px; line-height: 1.3; text-align: center; overflow-wrap: anywhere; }
+    #loader p { display: flex; justify-content: space-between; gap: 16px; margin: 0; color: #b9b6c6; font-size: 14px; font-variant-numeric: tabular-nums; }
+    #loader .bar { height: 10px; overflow: hidden; background: #2a2833; border-radius: 5px; }
+    #loader .bar div { width: 0; height: 100%; background: #6366f1; border-radius: 5px; transition: width .25s linear; }
+    #loader.busy .bar div { width: 30%; transition: none; animation: slide 1.4s ease-in-out infinite; }
+    #percent { color: #f3f2f7; font-weight: 600; }
+    @keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+    @media (prefers-reduced-motion: reduce) { #loader.busy .bar div { animation: none; width: 100%; opacity: .4; } }
+    #stage .ejs_loading_text:not(.ejs_error_text) { display: none; } /* #loader shows this instead */
     #back, #filter {
       position: fixed; z-index: 10; top: max(12px, env(safe-area-inset-top));
       display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
@@ -31,6 +42,12 @@
 <body>
   <div id="stage"><div id="game"></div></div>
   <div id="message" role="status">Loading…</div>
+  <div id="loader" hidden>
+    <h1></h1>
+    <div class="bar" role="progressbar" aria-label="Loading"><div></div></div>
+    <p><span id="percent"></span><span id="speed"></span></p>
+    <p><span id="amount"></span><span id="left"></span></p>
+  </div>
   <a id="back" href="/" aria-label="Back to games">
     <!-- Lucide arrow-left (ISC) -->
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>
@@ -53,10 +70,13 @@
     };
     const saveUrl = (key) => `/saves/${key.split("/").map(encodeURIComponent).join("/")}`;
 
-    async function download(url, onProgress) {
+    async function download(url, onProgress, onSize) {
       const res = await fetch(url);
       if (!res.ok) throw new Error(`Could not load ${url}`);
-      const data = new Uint8Array(Number(res.headers.get("content-length")));
+      const size = res.headers.get("content-length");
+      if (!size) return new Uint8Array(await res.arrayBuffer()); // small generated files, such as a .cue
+      const data = new Uint8Array(Number(size));
+      onSize?.(data.length);
       let done = 0;
       for (const reader = res.body.getReader(); ;) {
         const chunk = await reader.read();
@@ -67,6 +87,80 @@
       }
       if (done !== data.length) throw new Error(`${url} was cut off`);
       return data;
+    }
+
+    // --- Loader ------------------------------------------------------------
+
+    const loader = (() => {
+      const box = document.querySelector("#loader");
+      const bar = box.querySelector(".bar");
+      const put = (id, text) => { box.querySelector(`#${id}`).textContent = text; };
+      const mb = (bytes) => (bytes / 1e6).toFixed(bytes < 1e8 ? 1 : 0);
+      const time = (s) => s < 60 ? `${Math.max(1, Math.round(s))} s left` : `${Math.floor(s / 60)} min ${Math.round(s % 60)} s left`;
+      const WINDOW = 4000; // the speed is the average of the last few seconds
+      let total = 0, done = 0, samples = [], timer = null;
+
+      function draw() {
+        const now = performance.now();
+        samples.push([now, done]);
+        while (samples.length > 2 && now - samples[0][0] > WINDOW) samples.shift();
+        const [since, before] = samples[0];
+        const speed = now > since ? (done - before) / (now - since) * 1000 : 0;
+        const percent = Math.min(100, Math.floor(done / total * 100));
+        bar.firstElementChild.style.width = `${percent}%`;
+        bar.setAttribute("aria-valuenow", percent);
+        put("percent", `${percent}%`);
+        put("amount", `${mb(done)} of ${mb(total)} MB`);
+        const measured = now - since >= 500;
+        put("speed", !measured ? "" : speed ? `${mb(speed)} MB/s` : "Waiting for the server…");
+        put("left", measured && speed && done < total ? time((total - done) / speed) : "");
+      }
+
+      const self = {
+        /** Something is going on, but there is nothing to measure. */
+        busy(text) {
+          clearInterval(timer);
+          bar.firstElementChild.style.width = "";
+          bar.removeAttribute("aria-valuenow");
+          for (const id of ["speed", "amount", "left"]) put(id, "");
+          put("percent", text);
+          box.classList.add("busy");
+          box.hidden = false;
+          message.textContent = "";
+        },
+        begin(bytes) {
+          self.busy("");
+          box.classList.remove("busy");
+          total = bytes; done = 0; samples = [];
+          draw();
+          timer = setInterval(draw, 250);
+        },
+        add(bytes) { done += bytes; },
+        title(text) { box.querySelector("h1").textContent = text; },
+        hide() { clearInterval(timer); box.hidden = true; },
+      };
+      return self;
+    })();
+
+    /** Shows EmulatorJS's own downloads, the game and the emulator, in the loader too. */
+    function showDownloads() {
+      const emulator = EJS_emulator;
+      const original = emulator.downloadFile.bind(emulator);
+      emulator.downloadFile = async (path, onProgress, wholeUrl, options) => {
+        if (!onProgress || options.method !== "GET") return original(path, onProgress, wholeUrl, options);
+        try {
+          const data = await download(wholeUrl ? path : emulator.config.dataPath + path, loader.add, loader.begin);
+          return { data: data.buffer, headers: { "content-length": String(data.length) } };
+        } catch (error) {
+          console.error(error);
+          return -1; // EmulatorJS then shows its error
+        } finally {
+          loader.busy("Starting…");
+        }
+      };
+      const fail = emulator.startGameError.bind(emulator);
+      emulator.startGameError = (text) => { loader.hide(); fail(text); };
+      emulator.on("start-clicked", () => loader.busy("Starting…"));
     }
 
     // --- Saves -------------------------------------------------------------
@@ -264,14 +358,10 @@
         ...(game.system === "ps1" ? bios.map((n) => ({ name: n.toLowerCase(), url: `/bios/${encodeURIComponent(n)}`, size: 0 })) : []),
       ];
       const total = wanted.reduce((sum, f) => sum + f.size, 0);
-      let done = 0;
+      if (total) loader.begin(total);
       const files = [];
-      for (const { name, url } of wanted) {
-        files.push([name, await download(url, (n) => {
-          done += n;
-          if (total) message.textContent = `Loading disc ${Math.min(100, Math.floor(done / total * 100))}%`;
-        })]);
-      }
+      for (const { name, url, size } of wanted) files.push([name, await download(url, size ? loader.add : null)]);
+      loader.hide();
       return files;
     }
 
@@ -282,6 +372,7 @@
       document.title = `${game.title} · fplay`;
       if (game.system === "psp" && !crossOriginIsolated) return explainIsolation();
 
+      loader.title(game.title);
       let files = await loadFiles(game, bios);
       const versions = new Map(saveList.map((s) => [s.path, s.version]));
       const name = game.title.replace(/\s*[([](disc|disk|cd)\s*\d+[^)\]]*[)\]]/i, "").replace(/^\.+/, "");
@@ -301,12 +392,14 @@
         EJS_Buttons: { netplay: false, exitEmulation: false }, // the back button does that
         EJS_ready() {
           message.textContent = "";
+          showDownloads();
           EJS_emulator.on("saveDatabaseLoaded", (FS) => {
             for (const [file, content] of files) FS.writeFile(`/${file}`, content);
             files = null;
           });
         },
         async EJS_onGameStart() {
+          loader.hide();
           // On leaving, EmulatorJS 4.2.3 unmounts the save folder while a sync is
           // still queued, which then empties this browser's copy of the saves.
           EJS_emulator.functions.exit = [() => EJS_emulator.gameManager.functions.saveSaveFiles()];
@@ -326,14 +419,15 @@
       });
       useStates(game.system, name);
 
-      const loader = document.createElement("script");
-      loader.src = `${data}loader.js`;
-      loader.onerror = () => { message.textContent = "The emulator files are missing. Run vendor.sh on the server."; };
-      document.body.append(loader);
+      const script = document.createElement("script");
+      script.src = `${data}loader.js`;
+      script.onerror = () => { message.textContent = "The emulator files are missing. Run vendor.sh on the server."; };
+      document.body.append(script);
     }
 
     start().catch((error) => {
       console.error(error);
+      loader.hide();
       message.textContent = error.message;
     });
   </script>

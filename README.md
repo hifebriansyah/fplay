@@ -80,6 +80,7 @@ is remembered for that game.
 
 The browser downloads the whole image and keeps it in RAM, so smaller images start
 faster and use less memory.
+The loading screen shows the size, speed and time left.
 
 PS1, `.cue` and `.bin` to `.chd`, with `chdman` (`sudo apt install mame-tools`, or
 `brew install rom-tools` on the Mac):
