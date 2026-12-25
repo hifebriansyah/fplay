@@ -599,6 +599,7 @@ fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
             "/roommap.js",
             get(async || script(include_str!("../roommap.js"))),
         )
+        .route("/sfx.js", get(async || script(include_str!("../sfx.js"))))
         .route("/ram.js", get(async || script(include_str!("../ram.js"))))
         .route(
             "/filters.js",

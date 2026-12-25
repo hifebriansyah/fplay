@@ -47,10 +47,13 @@ its description, play time and achievements. The game played last is in front.
 | Play | Enter or X | Cross or Start | Click the cover |
 | Achievements | ↓ | ↓ | Move over one, or tap it |
 | Search | / | | The search field |
+| Sounds on or off | M | | The speaker button |
 
 - The game starts right away, without another button.
 - Browsers only allow sound after a click or a key. After choosing a game with a controller
   alone, it plays without sound until you click or press a key once. A line at the top says so.
+- A soft tick is heard when another game or achievement gets the focus, also with the mouse.
+  It is made in `sfx.js`, without a sound file, and starts after the first click or key too.
 
 ### Covers and descriptions
 
@@ -382,7 +385,7 @@ cargo test
 | `names/`, `names.sh` | The names of all covers, how to update them, and fplay's own descriptions |
 | `src/games.rs` | Finds games and writes cue sheets |
 | `src/chd_iso.rs` | Unpacks PSP `.chd` images |
-| `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js`, `roommap.js`, `ram.js`, `cheats.js` | The page with the covers, the player, disc streaming, save states, mods per game, the dungeon map, reading a game's memory, and cheats, built into the binary |
+| `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js`, `roommap.js`, `ram.js`, `cheats.js`, `sfx.js` | The page with the covers and its sounds, the player, disc streaming, save states, mods per game, the dungeon map, reading a game's memory, and cheats, built into the binary |
 | `progress.js`, `achievements.js` | Counting time and seeing achievements, and what they are |
 | `cheats/` | The cheats of each game |
 | `cores/` | fplay's PS1 core with widescreen, its changes and how to build it |
