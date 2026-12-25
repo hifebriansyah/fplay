@@ -198,7 +198,11 @@ async fn serves_cheats_the_core_understands() {
         let is_hex = |s: &str| s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'A'..=b'F'));
         let mut lines = list
             .lines()
-            .filter(|l| !l.is_empty() && !l.starts_with(['#', '@']) || l.starts_with("@level "))
+            .filter(|l| {
+                !l.is_empty() && !l.starts_with(['#', '@'])
+                    || l.starts_with("@level ")
+                    || l.starts_with("@once ")
+            })
             .peekable();
         assert!(lines.peek().unwrap().starts_with("= "), "{name}");
         // The EXP for level 1 to 99, by table.
@@ -231,6 +235,18 @@ async fn serves_cheats_the_core_understands() {
                     assert!(address.len() == 8 && is_hex(address) && address.starts_with("80"));
                 }
                 assert!((1..=tables.len()).contains(&table.parse().unwrap()));
+                codes += 1;
+            }
+            // Or it works once: what the game must have, and a code.
+            if let Some(once) = lines.next_if(|l| l.starts_with("@once ")) {
+                let words: Vec<_> = once.split(' ').skip(1).collect();
+                let (when, code) = words.split_at(words.len() - 2);
+                assert!(!when.is_empty() && code[0].len() == 8 && code[1].len() == 4);
+                assert!(TYPES.contains(&&code[0][..2]) && is_hex(code[0]) && is_hex(code[1]));
+                for (address, value) in when.iter().map(|w| w.split_once('=').unwrap()) {
+                    assert!(address.len() == 8 && is_hex(address) && address.starts_with("80"));
+                    assert!(value.len() == 2 && is_hex(value), "{name}: {title}: {once}");
+                }
                 codes += 1;
             }
             assert!(codes > 0, "{name}: {title} has no codes");

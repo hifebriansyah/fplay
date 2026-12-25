@@ -36,6 +36,9 @@ D005B1C8 0F00
 D005B1C8 0F00
 8005FA1C 000D
 
+Go to the world map now (from a town or cave, not in the middle of a scene)
+@once 8005FA18=10 8005FA1C=00 3005FA1C 0018
+
 All Items
 5000C614 0000
 300510B6 0063

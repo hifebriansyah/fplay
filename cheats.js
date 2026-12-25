@@ -10,7 +10,8 @@
 // it is switched off, so the instructions are put back then.
 //
 // `@level <level> <EXP> <table>` in place of codes puts a level back to what the EXP says,
-// once. `@exp <table> ...` is the EXP that each level needs.
+// once. `@exp <table> ...` is the EXP that each level needs. `@once <address>=<value> ...
+// <code>` gives a code for a moment, if the game has those values just then.
 
 const LISTS = [
   { title: /^castlevania\b.*symphony of the night/i, file: "castlevania-symphony-of-the-night" },
@@ -37,6 +38,12 @@ export function parse(text) {
     } else if (line.startsWith("@level ")) {
       const [level, exp, table] = line.slice(7).split(" ");
       cheat.level = { at: parseInt(level.slice(2), 16), exp: parseInt(exp.slice(2), 16), needed: tables[table] };
+    } else if (line.startsWith("@once ")) {
+      const words = line.slice(6).split(" ");
+      cheat.once = {
+        when: words.slice(0, -2).map((word) => word.split("=").map((n) => parseInt(n, 16) % 0x1000000)),
+        code: words.slice(-2).join(" "),
+      };
     } else if (line.startsWith("= ")) {
       groups.push({ name: line.slice(2), cheats: [] });
     } else if (/^[0-9A-F]{8} [0-9A-F]{4}$/.test(line)) {
@@ -155,6 +162,20 @@ export class Cheats {
     }
   }
 
+  /** Gives the codes that work once, unless the game is somewhere else by now. */
+  runOnce() {
+    for (const cheat of this.active.filter((cheat) => cheat.once)) {
+      cheat.on = false;
+      if (!this.possible(cheat)) continue;
+      const [at, value] = cheat.once.when[0];
+      this.undo.push(`E0${hex(at, 6)} ${hex(value, 4)}\n${cheat.once.code}`);
+    }
+  }
+
+  possible(cheat, ram = this.ram()) {
+    return ram !== null && cheat.once.when.every(([at, value]) => ram[at] === value);
+  }
+
   /** The cheats that would work against this one: a level is reset, or it is always 99. */
   against(cheat) {
     const all = this.groups.flatMap((group) => group.cheats);
@@ -171,20 +192,31 @@ export class Cheats {
     this.undo = [];
     this.dialog.addEventListener("close", () => {
       this.resetLevels();
+      this.runOnce();
       this.show();
       this.apply();
       if (!wasPaused) emulator.play(true);
       if (this.undo.length) {
-        setTimeout(() => {
-          if (this.dialog.open || emulator.paused) return; // they do no harm if they stay
-          this.undo = [];
-          this.apply();
-        }, FRAMES);
+        // The game has to run in between. Then they go, as some would do it again later.
+        let ran = false;
+        const clear = () => {
+          if (this.dialog.open) return;
+          if (ran && !emulator.paused) {
+            this.undo = [];
+            return this.apply();
+          }
+          ran = !emulator.paused;
+          setTimeout(clear, FRAMES);
+        };
+        clear();
       }
       emulator.elements.parent.focus();
       if (this.typed) emulator.cheatMenu.style.display = "";
       this.typed = false;
     }, { once: true });
+    const once = this.groups.flatMap((group) => group.cheats).filter((cheat) => cheat.once);
+    const ram = once.length ? this.ram() : null;
+    for (const cheat of once) cheat.box.disabled = !this.possible(cheat, ram);
     this.dialog.showModal();
   }
 
@@ -203,7 +235,7 @@ export class Cheats {
     const sections = this.groups.map((group) => {
       const count = make("small", {});
       const rows = group.cheats.map((cheat) => {
-        const box = make("input", { type: "checkbox" });
+        const box = cheat.box = make("input", { type: "checkbox" });
         box.addEventListener("change", () => {
           this.switch(cheat, box.checked);
           if (box.checked) for (const other of this.against(cheat)) this.switch(other, false);
