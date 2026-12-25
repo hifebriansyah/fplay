@@ -93,6 +93,8 @@
     #continue img { height: 44px; border-radius: 5px; }
     #continue img[hidden] { display: none; }
     #continue button:not(button + button) { min-height: 40px; padding: 0 16px; border: 0; border-radius: 8px; background: #6366f1; font-weight: 600; }
+    #sound { position: fixed; z-index: 10; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); padding: 10px 16px; border: 1px solid #3a3745; border-radius: 999px; background: #18171cf2; font-size: 14px; white-space: nowrap; pointer-events: none; }
+    #sound[hidden] { display: none; }
     #toast { inset: auto max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) auto; width: min(340px, calc(100vw - 32px)); box-sizing: border-box; margin: 0; padding: 12px; border: 1px solid #3a3745; border-radius: 12px; background: #18171cf7; color: #f3f2f7; pointer-events: none; }
     #toast:popover-open { display: flex; align-items: center; gap: 12px; animation: rise .35s ease-out; }
     #toast .icon { flex: none; display: grid; place-content: center; width: 52px; height: 52px; border-radius: 10px; background: #6366f1; }
@@ -136,6 +138,7 @@
     <b></b><span></span>
   </div>
 
+  <div id="sound" role="status" hidden>Click or press a key for sound</div>
   <div id="continue" hidden>
     <img alt="">
     <div>Continue where you were?<small></small></div>
@@ -540,6 +543,51 @@
 
     // --- Start -------------------------------------------------------------
 
+    /**
+     * The game was chosen on the page before, so it starts without another button. Not
+     * with EJS_startOnLoaded: that begins before EJS_ready, which has to come first.
+     */
+    function startNow() {
+      // The button would see whether it was tapped. That shows the buttons on the screen.
+      if (matchMedia("(hover: none) and (pointer: coarse)").matches) EJS_emulator.touch = true;
+      document.querySelector(".ejs_start_button").click();
+    }
+
+    /**
+     * Browsers keep a page silent until a click or a key, on this page or on the one
+     * before. A controller does not count. The emulator follows the clock of the sound,
+     * which stands still then, so it gets one that runs, and plays without sound.
+     */
+    function unlockSound() {
+      const context = EJS_emulator.Module.AL?.currentCtx?.audioCtx;
+      if (!context || context.state === "running") return;
+      const hint = document.querySelector("#sound");
+      const events = ["keydown", "pointerdown", "touchend"];
+      const real = Object.getOwnPropertyDescriptor(BaseAudioContext.prototype, "currentTime").get.bind(context);
+      const since = performance.now();
+      const passed = () => (performance.now() - since) / 1000;
+      let silent = true, ahead = 0; // seconds
+      Object.defineProperty(context, "currentTime", { get: () => real() + (silent ? passed() : ahead) });
+      context.createBufferSource = () => {
+        const source = BaseAudioContext.prototype.createBufferSource.call(context);
+        const start = source.start.bind(source);
+        if (silent) source.start = source.stop = () => {}; // would all play at once later
+        else source.start = (when, ...rest) => start(Math.max(0, when - ahead), ...rest);
+        return source;
+      };
+      const resume = () => context.resume();
+      const look = () => {
+        if (!silent || context.state !== "running") return;
+        ahead = passed();
+        silent = false;
+        hint.hidden = true;
+        for (const event of events) removeEventListener(event, resume, true);
+      };
+      for (const event of events) addEventListener(event, resume, true);
+      context.addEventListener("statechange", look);
+      setTimeout(() => { hint.hidden = !silent; }, 500); // it may only just be starting
+    }
+
     function explainIsolation() {
       const local = `http://localhost:${location.port}/play${location.search}`;
       const command = document.createElement("code");
@@ -614,9 +662,11 @@
               };
             }
           });
+          startNow();
         },
         async EJS_onGameStart() {
           loader.hide();
+          unlockSound();
           // On leaving, EmulatorJS 4.2.3 unmounts the save folder while a sync is
           // still queued, which then empties this browser's copy of the saves.
           EJS_emulator.functions.exit = [() => EJS_emulator.gameManager.functions.saveSaveFiles()];

@@ -20,9 +20,41 @@ There is no login. Keep it on a trusted network.
   too. The browser counts it as another site than `mf-asus.local`, but both use
   the saves on the server.
 
+## Choose a game
+
+There is one page, like SteamOS: a row of covers, and below it the game you are on, with
+its description, play time and achievements. The game played last is in front.
+
+| | Keyboard | Controller | Mouse, touch |
+|---|---|---|---|
+| Browse | ← → | D-pad or left stick | Move over a cover, or swipe |
+| Play | Enter or X | Cross or Start | Click the cover |
+| Achievements | ↓ | ↓ | Move over one, or tap it |
+| Search | / | | The search field |
+
+- The game starts right away, without another button.
+- Browsers only allow sound after a click or a key. After choosing a game with a controller
+  alone, it plays without sound until you click or press a key once. A line at the top says so.
+
+### Covers and descriptions
+
+They come by themselves. The first time the page shows a new game, the server downloads
+its cover and a picture for the background from
+[libretro-thumbnails](https://github.com/libretro-thumbnails), and the start of its page on
+Wikipedia (CC BY-SA 4.0). They stay in `art/`, which git ignores, so this needs internet
+only once per game.
+
+- The game is found by its file name. `names/` has the names of all 10,000 covers there.
+  Upper and lower case, `The`, punctuation and `(Disc 1)` do not matter. Without a region in
+  the name, such as `(Europe)`, the American cover is used.
+- No cover? Then the card shows the name. Rename the file, or put your own picture at
+  `art/ps1/<name>.cover.png` (`.scene.png` for the background).
+- A wrong or old one: delete the file in `art/`, and it is downloaded again.
+- `./names.sh` updates the names, for games that were added there later.
+
 ## Add games
 
-Everything goes in `~/fplay` on mf-asus. Reload the page to see new games.
+Everything goes in `~/fplay` on mf-asus. Reload the page to see new games, with their covers.
 
 | Folder | Files |
 |---|---|
@@ -149,10 +181,11 @@ The lists are in `cheats/`, as text. To add a game: make a list, name it in `LIS
 [DuckStation cheat database](https://github.com/duckstation/chtdb) and
 [Almar's Guides](https://almarsguides.com).
 
-## Activity and achievements
+## Play time and achievements
 
-The **Activity** button on the list opens `/profile`: the games played, newest first, with
-the time played (in all and in the past two weeks) and the achievements of each.
+The page with the covers shows the time played (in all and in the past two weeks) and the
+achievements of each game. Hidden ones, which tell something about the story, show what they
+are when you press them.
 
 Time counts while a game runs and its tab can be seen. Pausing or hiding the tab stops
 it. All discs of a game count as one, and so do all browsers.
@@ -237,7 +270,7 @@ disk space, but not download time or browser RAM.
 - A PSP save deleted inside a game comes back until it is also deleted in
   `saves/psp/memstick/`.
 
-`roms/`, `bios/` and `saves/` are inside the checkout but ignored by git. Never run
+`roms/`, `bios/`, `saves/` and `art/` are inside the checkout but ignored by git. Never run
 `git clean -x` there: it would delete them.
 
 ## Caching
@@ -247,7 +280,7 @@ disk space, but not download time or browser RAM.
   Clear them with its cache manager button.
 - Everything has an `ETag`, so a file that did change is downloaded again.
 - A content security policy blocks every other host. EmulatorJS would otherwise
-  contact its CDN.
+  contact its CDN. Only the server itself goes online, for covers and descriptions.
 
 ## RAM
 
@@ -286,10 +319,12 @@ cargo test
 |---|---|
 | `src/main.rs` | Server, caching, saves, stopping when idle |
 | `src/profile.rs` | Play time and achievements, `saves/profile.json` |
+| `src/art.rs` | Finds and downloads covers, pictures and descriptions |
+| `names/`, `names.sh` | The names of all covers, and how to update them |
 | `src/games.rs` | Finds games and writes cue sheets |
 | `src/chd_iso.rs` | Unpacks PSP `.chd` images |
-| `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js`, `cheats.js` | The list, the player, disc streaming, save states, mods per game and cheats, built into the binary |
-| `profile.html`, `progress.js`, `achievements.js` | The activity page, counting time and seeing achievements, and what they are |
+| `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js`, `cheats.js` | The page with the covers, the player, disc streaming, save states, mods per game and cheats, built into the binary |
+| `progress.js`, `achievements.js` | Counting time and seeing achievements, and what they are |
 | `cheats/` | The cheats of each game |
 | `cores/` | fplay's PS1 core with widescreen, its changes and how to build it |
 | `vendor.sh`, `vendor.sha256` | Downloads EmulatorJS, with checksums |

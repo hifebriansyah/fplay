@@ -7,7 +7,7 @@ use axum::{
     extract::{Path as UrlPath, Request, State},
     http::{HeaderMap, HeaderValue, Method, StatusCode, header},
     middleware::{self, Next},
-    response::{Html, IntoResponse, Response},
+    response::{Html, IntoResponse, Redirect, Response},
     routing::get,
 };
 use http_body_util::BodyExt;
@@ -34,6 +34,7 @@ use tokio::{
 };
 use tower_http::services::ServeFile;
 
+mod art;
 mod chd_iso;
 mod games;
 mod profile;
@@ -466,6 +467,37 @@ async fn played(
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(game)))
 }
 
+/// The cover, a picture or the description of a game. See art.rs.
+async fn art(
+    State(app): Shared,
+    UrlPath((system, kind, title)): UrlPath<(String, String, String)>,
+    req: Request,
+) -> Result<Response, Error> {
+    let kind = art::Kind::parse(&kind).ok_or(NOT_FOUND)?;
+    let dir = below(&app.root.join("art"), &system)?;
+    let file = below(&dir, &kind.file(&title))?;
+    if !file.exists() {
+        // Only for games that are here, so nobody can make the server download others.
+        let roms = app.root.join("roms");
+        let game = (system.clone(), title.clone());
+        let known = tokio::task::spawn_blocking(move || {
+            games::list(&roms)
+                .iter()
+                .any(|g| g.system == game.0 && g.title == game.1)
+        });
+        if !known.await.map_err(internal)? {
+            return Err(NOT_FOUND);
+        }
+        if let Err(error) = art::fetch(&system, kind, &title, &file).await {
+            art::report(error);
+        }
+    }
+    if fs::metadata(&file).await.map_or(0, |m| m.len()) == 0 {
+        return Err(NOT_FOUND);
+    }
+    send(file, REVALIDATE, req).await
+}
+
 fn page(html: &'static str) -> impl IntoResponse {
     ([(header::CACHE_CONTROL, "no-cache")], Html(html))
 }
@@ -527,10 +559,7 @@ fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
     Router::new()
         .route("/", get(async || page(include_str!("../index.html"))))
         .route("/play", get(async || page(include_str!("../play.html"))))
-        .route(
-            "/profile",
-            get(async || page(include_str!("../profile.html"))),
-        )
+        .route("/profile", get(async || Redirect::permanent("/")))
         .route("/disc.js", get(async || script(include_str!("../disc.js"))))
         .route(
             "/states.js",
@@ -565,6 +594,7 @@ fn app(root: PathBuf, activity: Arc<Activity>) -> Router {
         .route("/cue/{*path}", get(cue))
         .route("/iso/{*path}", get(iso))
         .route("/bios/{name}", get(bios))
+        .route("/art/{system}/{kind}/{title}", get(art))
         .layer(middleware::from_fn_with_state(app.clone(), wrap))
         .with_state(app)
 }

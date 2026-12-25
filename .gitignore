@@ -2,6 +2,8 @@
 /target/
 # Downloaded by vendor.sh.
 /vendor/
+# Covers and descriptions, downloaded by the server.
+/art/
 # Your own files, kept inside the checkout on mf-asus.
 /roms/
 /bios/

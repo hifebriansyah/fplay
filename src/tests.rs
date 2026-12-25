@@ -247,6 +247,34 @@ async fn never_replaces_a_newer_save() {
 }
 
 #[tokio::test]
+async fn serves_covers_of_its_own_games_only() {
+    let dir = Dir::new("art");
+    dir.write("roms/ps1/My Own Game (Disc 1).chd", "x");
+    dir.write("art/ps1/My Own Game (Disc 1).cover.png", "picture");
+    dir.write("art/ps1/My Own Game (Disc 1).scene.png", ""); // there is none
+    let get = async |url: &str| dir.get(url).await.0.as_u16();
+    let (status, headers, body) = dir.get("/art/ps1/cover/My%20Own%20Game%20(Disc%201)").await;
+    assert_eq!((status.as_u16(), body.as_str()), (200, "picture"));
+    assert_eq!(headers["content-type"], "image/png");
+    assert_eq!(
+        get("/art/ps1/scene/My%20Own%20Game%20(Disc%201)").await,
+        404
+    );
+    // Nothing is downloaded for games that are not here.
+    for url in [
+        "/art/ps1/cover/Grandia",
+        "/art/ps2/cover/Grandia",
+        "/art/ps1/other/Grandia",
+        "/art/../cover/Grandia",
+        "/art/ps1/cover/..%2f..%2fsaves%2fprofile.json",
+    ] {
+        assert_eq!(get(url).await, 404, "{url}");
+    }
+    assert_eq!(files::read_dir(dir.0.join("art/ps1")).unwrap().count(), 2);
+    assert_eq!(get("/profile").await, 308); // the page that was there before
+}
+
+#[tokio::test]
 async fn adds_up_what_was_played() {
     let dir = Dir::new("profile");
     let json = [("content-type", "application/json")];

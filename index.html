@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#100f12">
   <title>fplay</title>
   <!-- Icons: Lucide (ISC) -->
@@ -10,56 +10,107 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #100f12; --surface: #18171c; --surface-2: #222028; --border: #2c2935;
-      --text: #f3f2f7; --muted: #9893a5; --accent: #6366f1; --accent-text: #a5b4fc; --amber: #fcd34d;
+      --bg: #100f12; --surface: #18171ccc; --surface-2: #2b2833; --border: #ffffff1f;
+      --text: #f3f2f7; --muted: #b9b6c6; --accent: #6366f1; --accent-text: #a5b4fc; --amber: #fcd34d;
+      --side: max(clamp(20px, 4vw, 72px), env(safe-area-inset-left));
+      --cover: clamp(170px, 38dvh, 440px);
     }
     * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
     body {
-      margin: 0; background: var(--bg); color: var(--text);
+      display: flex; flex-direction: column; min-height: 100dvh; margin: 0; overflow-x: hidden;
+      background: var(--bg); color: var(--text); line-height: 1.5;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       -webkit-font-smoothing: antialiased;
     }
     svg { width: 20px; height: 20px; flex: none; }
-    header, main { max-width: 1000px; margin: 0 auto; padding: 16px 20px; }
-    header { display: flex; align-items: center; gap: 16px; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+
+    /* The picture of the chosen game, behind everything. */
+    #scene { position: fixed; z-index: -1; inset: 0; overflow: hidden; }
+    #scene img { position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); object-fit: cover; opacity: 0; filter: blur(4px) saturate(1.15); transition: opacity .6s; }
+    #scene img.on { opacity: .8; }
+    #scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#100f12a6, #100f1240 25%, #100f12cc 58%, #100f12eb); }
+
+    header { display: flex; align-items: center; gap: 16px; padding: 16px var(--side) 0; }
     h1 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 18px; letter-spacing: -.02em; }
     h1 svg { color: var(--accent-text); }
-    .search {
-      display: flex; align-items: center; gap: 8px; margin-left: auto; width: min(320px, 60%);
-      padding: 0 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; color: var(--muted);
-    }
+    .search { display: flex; align-items: center; gap: 8px; width: min(260px, 50%); margin-left: auto; padding: 0 14px; background: var(--surface); border: 1px solid var(--border); border-radius: 999px; color: var(--muted); }
     .search svg { width: 16px; height: 16px; }
-    .search:focus-within { border-color: var(--accent); }
-    .search input { width: 100%; padding: 10px 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 16px; }
-    .profile { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: inherit; font-size: 14px; text-decoration: none; white-space: nowrap; }
-    .profile:hover, .profile:focus-visible { border-color: var(--accent); background: var(--surface-2); outline: 0; }
-    .profile svg { width: 18px; height: 18px; color: var(--accent-text); }
-    @media (max-width: 600px) { .profile { padding: 0 13px; } .profile span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
-    h2 { margin: 24px 0 12px; font-size: 16px; }
-    h2 span { color: var(--muted); font-weight: 400; }
-    ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .search:focus-within { border-color: var(--accent-text); }
+    .search input { width: 100%; min-height: 40px; padding: 0; background: none; border: 0; outline: 0; color: var(--text); font: inherit; font-size: 16px; }
+    #clock { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    #games { display: flex; align-items: center; gap: 34px; margin: 0; padding: 32px var(--side) 28px; overflow-x: auto; list-style: none; scrollbar-width: none; }
+    #games::-webkit-scrollbar { display: none; }
     .game {
-      display: flex; align-items: center; gap: 12px; height: 100%; min-height: 64px; padding: 12px 14px;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px; color: inherit; text-decoration: none;
+      position: relative; display: block; height: var(--cover); aspect-ratio: 1; overflow: hidden; border-radius: 8px;
+      background: var(--surface-2); color: inherit; text-decoration: none; outline: 0;
+      box-shadow: 0 6px 20px #0008; opacity: .72; transition: transform .18s ease-out, opacity .18s, box-shadow .18s;
     }
-    a.game:hover, a.game:focus-visible { border-color: var(--accent); background: var(--surface-2); outline: 0; }
-    .game > svg { width: 26px; height: 26px; color: var(--accent-text); }
-    .game.bad > svg, .note svg { color: var(--amber); }
-    .title { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-    .meta { margin-top: 3px; font-size: 12px; color: var(--muted); }
-    .note {
-      display: flex; gap: 10px; margin: 0 0 12px; padding: 12px 14px; font-size: 13px; line-height: 1.5;
-      background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    .game.psp { aspect-ratio: 132 / 226; }
+    .game[aria-current] { opacity: 1; transform: scale(1.06); box-shadow: 0 0 0 3px var(--text), 0 14px 44px #000c; }
+    .game:focus-visible { box-shadow: 0 0 0 3px var(--text), 0 0 0 7px var(--accent), 0 14px 44px #000c; }
+    .game img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .game .name { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100%; padding: 16px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
+    .game .name svg { width: 32px; height: 32px; color: var(--accent-text); }
+    .game.bad .name svg, .note svg { color: var(--amber); }
+    .game .disc { position: absolute; right: 8px; bottom: 8px; padding: 2px 9px; border-radius: 999px; background: #100f12e0; font-size: 12px; font-weight: 600; }
+
+    #about { flex: 1; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-content: start; gap: 8px 56px; padding: 0 var(--side) 24px; }
+    h2 { margin: 0; font-size: clamp(24px, 3.2vw, 40px); line-height: 1.15; letter-spacing: -.025em; text-wrap: balance; }
+    .meta { margin: 8px 0 16px; color: var(--muted); font-size: 14px; }
+    .play { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 150px; min-height: 48px; padding: 0 24px; border-radius: 8px; background: var(--accent); color: #fff; font-weight: 650; text-decoration: none; }
+    .play:hover { background: #4f52e0; }
+    .play svg { width: 18px; height: 18px; fill: currentColor; }
+    .play:focus-visible, .badge:focus-visible, .text a:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
+    .text { max-width: 66ch; margin: 16px 0 0; font-size: 15px; }
+    .text a { color: var(--accent-text); font-size: 13px; white-space: nowrap; }
+    .note { display: flex; gap: 10px; max-width: 66ch; margin: 14px 0 0; color: var(--muted); font-size: 13px; }
+    code { padding: 1px 5px; background: var(--surface-2); border-radius: 5px; color: var(--text); overflow-wrap: anywhere; user-select: all; }
+
+    .count { display: flex; align-items: center; gap: 12px; margin: 8px 0 14px; }
+    .count h3 { margin: 0; font-size: 15px; }
+    .count span { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+    .bar { flex: 1; height: 6px; overflow: hidden; background: #ffffff2b; border-radius: 3px; }
+    .bar i { display: block; height: 100%; background: var(--accent-text); border-radius: 3px; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge { display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 9px; background: #ffffff1a; color: #ffffff80; }
+    .badge.done { background: var(--accent); color: #fff; }
+    .badge:hover { background: #ffffff33; }
+    .badge.done:hover { background: #4f52e0; }
+    .badge svg { width: 22px; height: 22px; }
+    .one { min-height: 70px; margin-top: 14px; font-size: 14px; }
+    .one b { display: block; font-size: 15px; }
+    .one small { display: block; color: var(--muted); font-size: 13px; }
+
+    footer { display: flex; justify-content: flex-end; gap: 24px; padding: 12px var(--side); border-top: 1px solid var(--border); background: #100f12b3; color: var(--muted); font-size: 13px; }
+    footer span { display: flex; align-items: center; gap: 6px; }
+    kbd { display: inline-grid; place-content: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 6px; background: var(--surface-2); color: var(--text); font: inherit; font-size: 12px; font-weight: 600; }
+    .pad kbd { border-radius: 999px; }
+    kbd svg { width: 14px; height: 14px; }
+    body:not(.pad) .for-pad, .pad .for-keys { display: none; }
+    .empty { margin: 48px 0; color: var(--muted); }
+
+    @media (max-width: 860px) {
+      :root { --cover: clamp(170px, 32dvh, 300px); }
+      #about { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+      .play { width: 100%; }
     }
-    .empty { color: var(--muted); font-size: 14px; }
-    code { padding: 1px 5px; background: var(--surface-2); border-radius: 5px; overflow-wrap: anywhere; user-select: all; }
+    @media (min-width: 861px) and (max-height: 800px) {
+      :root { --cover: 30dvh; }
+      .text { font-size: 14px; }
+    }
+    @media (hover: none) and (pointer: coarse) {
+      footer { display: none; }
+      #games { scroll-snap-type: x proximity; }
+      #games li { scroll-snap-align: center; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::after { transition: none !important; } }
   </style>
 </head>
 <body>
-  <svg hidden>
-    <symbol id="disc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M6 12c0-1.7.7-3.2 1.8-4.2"/><circle cx="12" cy="12" r="2"/><path d="M18 12c0 1.7-.7 3.2-1.8 4.2"/></symbol>
-    <symbol id="alert" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></symbol>
-  </svg>
+  <div id="scene" aria-hidden="true"><img alt=""><img alt=""></div>
   <header>
     <h1>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg>
@@ -67,19 +118,30 @@
     </h1>
     <label class="search">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-      <input type="search" placeholder="Search games" aria-label="Search games">
+      <input type="search" placeholder="Search games" aria-label="Search games" autocomplete="off" spellcheck="false">
     </label>
-    <a class="profile" href="/profile">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
-      <span>Activity</span>
-    </a>
+    <time id="clock"></time>
   </header>
-  <main id="list"></main>
+  <ul id="games" aria-label="Games"></ul>
+  <main id="about"></main>
+  <footer>
+    <span class="for-keys"><kbd>←</kbd><kbd>→</kbd> Browse</span>
+    <span class="for-keys"><kbd>↓</kbd> Achievements</span>
+    <span class="for-keys"><kbd>/</kbd> Search</span>
+    <span class="for-keys"><kbd>Enter</kbd> or <kbd>X</kbd> Play</span>
+    <span class="for-pad"><kbd>←</kbd><kbd>→</kbd> Browse</span>
+    <span class="for-pad"><kbd>↓</kbd> Achievements</span>
+    <span class="for-pad"><kbd class="cross"></kbd> or <kbd>Start</kbd> Play</span>
+  </footer>
 
   <script type="module">
-    const list = document.querySelector("#list");
-    const search = document.querySelector("input");
+    import { achievementsOf, icon } from "/achievements.js";
+
+    const $ = (selector) => document.querySelector(selector);
+    const list = $("#games"), about = $("#about"), search = $("input");
     const systems = { ps1: "PlayStation", psp: "PSP" };
+    const DAY = 24 * 60 * 60;
+    const calm = matchMedia("(prefers-reduced-motion: reduce)");
 
     const make = (tag, className, ...children) => {
       const el = document.createElement(tag);
@@ -87,62 +149,359 @@
       el.append(...children);
       return el;
     };
-    const icon = (name) => {
-      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-      svg.setAttribute("aria-hidden", "true");
-      svg.append(document.createElementNS("http://www.w3.org/2000/svg", "use"));
-      svg.firstChild.setAttribute("href", `#${name}`);
-      return svg;
+    const getJson = async (url) => {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`${url}: ${res.status}`);
+      return res.json();
     };
-    const code = (text) => make("code", "", text);
-    const size = (n) => n < 1e9 ? `${Math.max(1, Math.round(n / 1e6))} MB` : `${(n / 1e9).toFixed(1)} GB`;
+    const hours = (seconds) => seconds < 60 ? "under a minute"
+      : seconds < 3600 ? `${Math.floor(seconds / 60)} min`
+      : `${(seconds / 3600).toFixed(1)} hours`;
+    const date = (seconds) => {
+      const then = new Date(seconds * 1000), now = new Date();
+      const days = Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(then).setHours(0, 0, 0, 0)) / 1000 / DAY);
+      return days === 0 ? "today" : days === 1 ? "yesterday"
+        : then.toLocaleDateString([], { day: "numeric", month: "short", year: then.getFullYear() === now.getFullYear() ? undefined : "numeric" });
+    };
+    const artUrl = (game, kind) => `/art/${game.system}/${kind}/${encodeURIComponent(game.title)}`;
+
+    let library, games = [], chosen = null, settle = 0;
+
+    // --- The games ---------------------------------------------------------
+
+    /** Adds what the page shows, and puts what was played last in front. */
+    function prepare({ games }, profile) {
+      const DISC = /\s*[([](?:disc|disk|cd)\s*(\d+)[^)\]]*[)\]]/i;
+      for (const game of games) {
+        game.disc = game.title.match(DISC)?.[1];
+        game.name = game.title.replace(DISC, ""); // discs share play time and achievements, as in play.html
+        game.played = profile.games[`${game.system}/${game.name.replace(/^\.+/, "")}`];
+        game.url = `/play?${new URLSearchParams({ system: game.system, game: game.path })}`;
+      }
+      const last = (game) => game.played?.last ?? 0;
+      const current = (game) => game.played?.path === game.path;
+      return games.sort((a, b) => last(b) - last(a) || current(b) - current(a)); // the rest stays by name
+    }
 
     function card(game) {
-      const el = make(game.problem ? "div" : "a", game.problem ? "game bad" : "game",
-        icon(game.problem ? "alert" : "disc"),
-        make("div", "",
-          make("div", "title", game.title),
-          make("div", "meta", game.problem ?? `${game.format.toUpperCase()} · ${size(game.size)}`)));
-      if (!game.problem) el.href = `/play?${new URLSearchParams({ system: game.system, game: game.path })}`;
+      const el = make("a", `game ${game.system}`);
+      if (game.problem) el.classList.add("bad");
+      else el.href = game.url;
+      el.tabIndex = -1;
+      el.setAttribute("aria-label", game.title);
+      el.append(make("span", "name", icon(game.problem ? "alert" : "gamepad-2"), game.name));
+      const cover = new Image();
+      cover.alt = "";
+      cover.loading = "lazy";
+      cover.draggable = false;
+      cover.onerror = () => cover.remove(); // the name is below it
+      cover.src = artUrl(game, "cover");
+      el.append(cover);
+      if (game.disc) el.append(make("span", "disc", `Disc ${game.disc}`));
+      // Only when the mouse moves: covers also slide under one that rests.
+      el.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse" && chosen !== game) choose(game); });
+      el.addEventListener("focus", () => choose(game));
+      game.card = el;
       return make("li", "", el);
     }
 
-    function notes(system, { games, bios }) {
-      if (system === "ps1" && !bios.length && games.some((g) => g.system === "ps1")) {
-        return [make("p", "note", icon("alert"), make("span", "",
-          "No PS1 BIOS found, so a built-in replacement is used and some games will not start. Put yours in ", code("bios/"), "."))];
+    function center({ card }, behavior = "smooth") {
+      const box = list.getBoundingClientRect(), at = card.getBoundingClientRect();
+      list.scrollBy({ left: at.left + at.width / 2 - box.left - box.width / 2, behavior: calm.matches ? "instant" : behavior });
+    }
+
+    function choose(game) {
+      if (chosen === game) return;
+      const before = chosen;
+      chosen?.card.removeAttribute("aria-current");
+      if (chosen) chosen.card.tabIndex = -1;
+      chosen = game;
+      game.card.setAttribute("aria-current", "true");
+      game.card.tabIndex = 0;
+      sessionStorage.setItem("fplay:game", `${game.system}/${game.path}`);
+      showAbout(game);
+      // Not for games that are only passed on the way to another.
+      clearTimeout(settle);
+      settle = setTimeout(() => { showScene(game); describe(game); }, before ? 150 : 0);
+    }
+
+    function go(game) {
+      choose(game);
+      game.card.focus({ preventScroll: true });
+      center(game);
+    }
+
+    function start() {
+      if (chosen && !chosen.problem) location.href = chosen.url;
+    }
+
+    function show() {
+      const words = search.value.toLowerCase().split(/\s+/);
+      games = library.games.filter((g) => words.every((w) => g.title.toLowerCase().includes(w)));
+      const before = chosen;
+      chosen = null;
+      list.hidden = !games.length;
+      list.replaceChildren(...games.map(card));
+      if (!games.length) {
+        clearTimeout(settle);
+        showScene(null);
+        about.replaceChildren(make("p", "empty", ...library.games.length ? ["No game with that name."]
+          : ["Nothing here yet. Put games in ", make("code", "", "roms/ps1/"), " or ", make("code", "", "roms/psp/"), " and reload."]));
+        return;
+      }
+      const kept = before ? `${before.system}/${before.path}` : sessionStorage.getItem("fplay:game");
+      choose(games.find((g) => `${g.system}/${g.path}` === kept) ?? games[0]);
+      center(chosen, "instant");
+    }
+
+    // --- The chosen game ---------------------------------------------------
+
+    let front = 0;
+    function showScene(game) {
+      const pictures = document.querySelectorAll("#scene img");
+      const next = pictures[1 - front];
+      const swap = (yes) => {
+        if (chosen !== game) return;
+        pictures[front].classList.remove("on");
+        front = 1 - front;
+        next.classList.toggle("on", yes);
+      };
+      if (!game) return pictures[front].classList.remove("on");
+      next.onload = () => swap(true);
+      next.onerror = () => { // no picture of the game: its cover will do
+        next.onerror = () => swap(false);
+        next.src = artUrl(game, "cover");
+      };
+      next.src = artUrl(game, "scene");
+    }
+
+    const descriptions = new Map();
+    /** The description, or null. Asked for once per game. */
+    function description(game) {
+      const url = artUrl(game, "about");
+      if (!descriptions.has(url)) descriptions.set(url, getJson(url).catch(() => null));
+      return descriptions.get(url);
+    }
+
+    function note(game) {
+      const { system, problem } = game;
+      const code = (text) => make("code", "", text);
+      const say = (...text) => make("p", "note", icon("alert"), make("span", "", ...text));
+      if (problem) return [say(problem)];
+      if (system === "ps1" && !library.bios.length) {
+        return [say("No PS1 BIOS found, so a built-in replacement is used and some games will not start. Put yours in ", code("bios/"), ".")];
       }
       if (system === "psp" && !crossOriginIsolated) {
-        return [make("p", "note", icon("alert"), make("span", "",
-          "PSP games only run over localhost. Run ", code(`ssh -N -L ${location.port}:localhost:${location.port} mf@${location.hostname}`),
-          " on this computer, then open ", code(`http://localhost:${location.port}`), "."))];
+        return [say("PSP games only run over localhost. Run ", code(`ssh -N -L ${location.port}:localhost:${location.port} mf@${location.hostname}`),
+          " on this computer, then open ", code(`http://localhost:${location.port}`), ".")];
       }
       return [];
     }
 
-    function show(library) {
-      const words = search.value.toLowerCase().split(/\s+/);
-      list.replaceChildren(...Object.entries(systems).flatMap(([system, name]) => {
-        const all = library.games.filter((g) => g.system === system);
-        const found = all.filter((g) => words.every((w) => g.title.toLowerCase().includes(w)));
-        return [
-          make("h2", "", `${name} `, make("span", "", String(found.length))),
-          ...notes(system, library),
-          found.length ? make("ul", "", ...found.map(card))
-            : all.length ? make("p", "empty", "No match.")
-            : make("p", "empty", "Nothing here yet. Put games in ", code(`roms/${system}/`), " and reload."),
-        ];
-      }));
+    function achievements({ system, name, played }) {
+      const all = achievementsOf(system, name)?.list;
+      if (!all) return make("section", "", make("div", "count", make("span", "", "No achievements for this game")));
+      const time = (one) => played?.unlocked[one.id];
+      const done = all.filter(time).sort((a, b) => time(b) - time(a));
+      const locked = all.filter((one) => !time(one)).sort((a, b) => !!a.hidden - !!b.hidden);
+      const text = make("div", "one");
+      const tell = (one, secret) => text.replaceChildren(...secret
+        ? [make("b", "", "Hidden achievement"), "It tells something about the story. Press it to see it."]
+        : [make("b", "", one.name), one.text, make("small", "", time(one) ? `Unlocked ${date(time(one))}`
+          : one.steam ? `Locked · ${one.steam} % of players on Steam have it` : "Locked")]);
+      const badges = [...done, ...locked].map((one) => {
+        let secret = one.hidden && !time(one);
+        const el = make("button", time(one) ? "badge done" : "badge", icon(secret ? "eye-off" : one.icon));
+        el.type = "button";
+        el.tabIndex = -1;
+        el.setAttribute("aria-label", secret ? "Hidden achievement" : `${one.name}. ${one.text} ${time(one) ? "Unlocked" : "Locked"}`);
+        for (const event of ["focus", "pointerenter"]) el.addEventListener(event, () => tell(one, secret));
+        el.addEventListener("click", () => {
+          secret = false;
+          el.replaceChildren(icon(one.icon));
+          el.setAttribute("aria-label", `${one.name}. ${one.text} Locked`);
+          tell(one);
+        });
+        return el;
+      });
+      if (badges[0]) badges[0].tabIndex = 0;
+      if (done.length) tell(done[0]);
+      else if (locked[0]) tell(locked[0], locked[0].hidden);
+      const bar = make("div", "bar", make("i"));
+      bar.firstChild.style.width = `${done.length / all.length * 100}%`;
+      return make("section", "",
+        make("div", "count", make("h3", "", "Achievements"), make("span", "", `${done.length} of ${all.length}`), bar),
+        make("div", "badges", ...badges), text);
     }
 
+    function showAbout(game) {
+      const { played } = game;
+      const today = Math.floor(Date.now() / 1000 / DAY);
+      const recent = Object.entries(played?.days ?? {}).reduce((sum, [day, seconds]) => sum + (day > today - 14 ? seconds : 0), 0);
+      const facts = [systems[game.system], game.disc && `Disc ${game.disc}`,
+        ...played ? [`Played ${hours(played.seconds)}`, recent && recent < played.seconds && `${hours(recent)} in the past two weeks`, `Last played ${date(played.last)}`] : ["Not played yet"]];
+      const text = make("p", "text");
+      const left = make("section", "", make("h2", "", game.name), make("p", "meta", facts.filter(Boolean).join(" · ")));
+      if (!game.problem) {
+        const play = make("a", "play", icon("play"), "Play");
+        play.href = game.url;
+        play.setAttribute("aria-label", `Play ${game.title}`);
+        left.append(play);
+      }
+      left.append(text, ...note(game));
+      about.replaceChildren(left, achievements(game));
+    }
+
+    function describe(game) {
+      description(game).then((found) => {
+        const text = about.querySelector(".text");
+        if (chosen !== game || !text) return;
+        if (!found) return text.remove();
+        const source = make("a", "", "Wikipedia");
+        source.href = found.url;
+        source.target = "_blank";
+        source.rel = "noopener";
+        source.title = "From Wikipedia, CC BY-SA 4.0";
+        text.replaceChildren(found.text, " ", source);
+      });
+    }
+
+    // --- Keys and controller -----------------------------------------------
+
+    /** The badge in the row above or below that is closest, or undefined. */
+    function badgeBeside(badge, down) {
+      const from = badge.getBoundingClientRect();
+      const distance = (el) => {
+        const to = el.getBoundingClientRect();
+        const rows = (to.top - from.top) * (down ? 1 : -1);
+        return rows > 1 ? rows * 100 + Math.abs(to.left - from.left) : Infinity;
+      };
+      const best = [...about.querySelectorAll(".badge")].reduce((a, b) => distance(b) < distance(a) ? b : a);
+      return distance(best) < Infinity ? best : undefined;
+    }
+
+    function move(direction) {
+      if (!chosen) return;
+      const badge = document.activeElement.closest?.(".badge");
+      const step = { left: -1, right: 1 }[direction];
+      if (badge) {
+        const badges = [...about.querySelectorAll(".badge")];
+        const next = step ? badges[badges.indexOf(badge) + step] : badgeBeside(badge, direction === "down");
+        if (next) next.focus();
+        else if (direction === "up") go(chosen);
+      } else if (step) {
+        go(games[Math.min(games.length - 1, Math.max(0, games.indexOf(chosen) + step))]);
+      } else if (direction === "down") {
+        about.querySelector(".badge")?.focus();
+      } else {
+        go(chosen);
+      }
+    }
+
+    /** Enter, X and Cross: start the game, or look at the achievement that has the focus. */
+    function press() {
+      const badge = document.activeElement.closest?.(".badge");
+      if (badge) badge.click();
+      else start();
+    }
+
+    addEventListener("keydown", (event) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      document.body.classList.remove("pad");
+      const { key, target } = event;
+      if (target === search) {
+        if (key === "Escape" && search.value) { search.value = ""; show(); }
+        if (["Escape", "Enter", "ArrowDown"].includes(key) && chosen) go(chosen);
+        else return;
+      } else if (key.startsWith("Arrow")) {
+        move(key.slice(5).toLowerCase());
+      } else if (key === "Home" || key === "End") {
+        if (chosen) go(games.at(key === "Home" ? 0 : -1));
+      } else if (key === "/") {
+        search.select();
+      } else if (key.toLowerCase() === "x" && !event.repeat) {
+        press();
+      } else if (key === "Enter" && !target.closest("a, button") && !event.repeat) {
+        start(); // links and buttons do it themselves
+      } else {
+        return;
+      }
+      event.preventDefault();
+    });
+
+    /** A controller, read once per picture while one is there. */
+    const pads = {
+      held: new Set(), again: 0, running: false,
+      run() {
+        if (this.running) return;
+        this.running = true;
+        requestAnimationFrame((now) => {
+          this.running = false;
+          const all = navigator.getGamepads().filter((pad) => pad?.connected);
+          if (!all.length) return this.held.clear();
+          this.look(all, now);
+          this.run();
+        });
+      },
+      look(all, now) {
+        const button = (n) => all.some((pad) => pad.buttons[n]?.pressed);
+        const stick = (axis, sign) => all.some((pad) => pad.axes[axis] * sign > 0.6);
+        const down = new Set();
+        if (button(14) || stick(0, -1)) down.add("left");
+        if (button(15) || stick(0, 1)) down.add("right");
+        if (button(12) || stick(1, -1)) down.add("up");
+        if (button(13) || stick(1, 1)) down.add("down");
+        if (button(0)) down.add("cross");
+        if (button(9)) down.add("start");
+        const { held } = this;
+        this.held = down;
+        if (!document.hasFocus()) return;
+        for (const name of down) {
+          const fresh = !held.has(name);
+          if (fresh) document.body.classList.add("pad");
+          if (name === "start") { if (fresh) start(); }
+          else if (name === "cross") { if (fresh) press(); }
+          else if (fresh || now > this.again) {
+            this.again = now + (fresh ? 400 : 110);
+            move(name);
+          }
+        }
+      },
+    };
+    addEventListener("gamepadconnected", () => pads.run());
+
+    // Swiping: the game in the middle is the chosen one.
+    if (matchMedia("(hover: none) and (pointer: coarse)").matches) {
+      list.addEventListener("scroll", () => {
+        const middle = innerWidth / 2;
+        const end = list.scrollWidth - list.clientWidth;
+        const away = ({ card }) => { const at = card.getBoundingClientRect(); return Math.abs(at.left + at.width / 2 - middle); };
+        choose(list.scrollLeft <= 2 ? games[0] : list.scrollLeft >= end - 2 ? games.at(-1) : games.reduce((a, b) => away(b) < away(a) ? b : a));
+      }, { passive: true });
+    }
+
+    // --- Start -------------------------------------------------------------
+
+    const tick = () => {
+      $("#clock").textContent = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      setTimeout(tick, 60_000 - Date.now() % 60_000);
+    };
+    tick();
+    $(".cross").append(icon("x"));
+    // Coming back from a game, the browser may show the page as it was: play time is new.
+    addEventListener("pageshow", (event) => { if (event.persisted) location.reload(); });
+
     try {
-      const res = await fetch("/api/games");
-      if (!res.ok) throw new Error(res.statusText);
-      const library = await res.json();
-      show(library);
-      search.addEventListener("input", () => show(library));
-    } catch {
-      list.replaceChildren(make("p", "empty", "Could not load the games. Reload to try again."));
+      const [found, profile] = await Promise.all([getJson("/api/games"), getJson("/api/profile").catch(() => ({ games: {} }))]);
+      library = { ...found, games: prepare(found, profile) };
+      show();
+      chosen?.card.focus({ preventScroll: true });
+      search.addEventListener("input", show);
+      pads.run();
+    } catch (error) {
+      console.error(error);
+      list.hidden = true;
+      about.replaceChildren(make("p", "empty", "Could not load the games. Reload to try again."));
     }
   </script>
 </body>
