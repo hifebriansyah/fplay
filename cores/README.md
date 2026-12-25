@@ -19,7 +19,9 @@ video memory they came from changes.
 **Pictures in between.** The commands of the last two pictures are kept. When the game
 shows a new one, shapes with the same texture are paired up and drawn once more on
 their way from one place to the other. If too few match, as when the scene changes,
-the new picture is shown directly.
+the new picture is shown directly. A figure whose drawing has another size is only moved,
+by its feet. A shape with a corner that stayed is not a figure: it is a window that opens,
+or a line of text that got a letter.
 A game can load the textures of its next picture before it shows this one, so video
 memory is kept as it was when the picture was drawn.
 

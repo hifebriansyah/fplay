@@ -353,10 +353,10 @@ index 1baf943..0228096 100644
      if (!gpu.state.enhancement_was_active)
 diff --git a/plugins/gpulib/wide.c b/plugins/gpulib/wide.c
 new file mode 100644
-index 0000000..968d7dd
+index 0000000..3e60fbf
 --- /dev/null
 +++ b/plugins/gpulib/wide.c
-@@ -0,0 +1,1707 @@
+@@ -0,0 +1,1725 @@
 +/*
 + * A second, wider picture of the frame buffer, for 16:9 screens.
 + *
@@ -1593,6 +1593,15 @@ index 0000000..968d7dd
 +  return m;
 +}
 +
++static int same_texture(const struct prim *a, const struct prim *b)
++{
++  int i;
++  for (i = 0; i < a->n && a->cmd & 4; i++)
++    if (a->v[i].u != b->v[i].u || a->v[i].v != b->v[i].v)
++      return 0;
++  return 1;
++}
++
 +static int cmp_int(const void *a, const void *b) { return *(const int *)a - *(const int *)b; }
 +
 +/* partner[i]: the shape of `was` that is shape i of `is`, or -1 */
@@ -1751,11 +1760,20 @@ index 0000000..968d7dd
 +    if (p->kind == 2) { draw_line(p); continue; }
 +    /* A figure whose picture has another size now: only move it, by its feet. */
 +    int feet_x = 0, feet_y = 0;
-+    const int moved = o != p && p->kind == 1 && p->axis
++    int moved = o != p && p->kind == 1 && p->axis
 +      && (p->v[1].x - p->v[0].x != o->v[1].x - o->v[0].x || p->v[2].y - p->v[0].y != o->v[2].y - o->v[0].y);
 +    if (moved) {
 +      feet_x = (o->v[2].x + o->v[3].x - p->v[2].x - p->v[3].x) / 2;
 +      feet_y = o->v[2].y - p->v[2].y;
++      /* But with a corner that stays, it grows or shrinks: a window, with its corners
++       * on their way, or a line of text that got a letter, which stays where it is. */
++      if ((p->v[0].x == o->v[0].x || p->v[1].x == o->v[1].x)
++          && (p->v[0].y == o->v[0].y + oy || p->v[2].y == o->v[2].y + oy)
++          && (!(p->cmd & 4) || (p->v[0].u == o->v[0].u && p->v[0].v == o->v[0].v))) {
++        moved = !same_texture(p, o);
++        feet_x = 0;
++        feet_y = -oy;
++      }
 +    }
 +    for (k = 0; k < p->n; k++) {
 +      const struct corner *n = o == p && p->kind == 1 && !p->axis && p->cmd & 4
