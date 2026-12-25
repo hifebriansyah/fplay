@@ -198,9 +198,19 @@ async fn serves_cheats_the_core_understands() {
         let is_hex = |s: &str| s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'A'..=b'F'));
         let mut lines = list
             .lines()
-            .filter(|l| !l.is_empty() && !l.starts_with(['#', '@']))
+            .filter(|l| !l.is_empty() && !l.starts_with(['#', '@']) || l.starts_with("@level "))
             .peekable();
         assert!(lines.peek().unwrap().starts_with("= "), "{name}");
+        // The EXP for level 1 to 99, by table.
+        let tables: Vec<Vec<u32>> = list
+            .lines()
+            .filter_map(|l| l.strip_prefix("@exp "))
+            .map(|l| l.split(' ').map(|n| n.parse().unwrap()).collect())
+            .collect();
+        for (i, table) in tables.iter().enumerate() {
+            assert_eq!((table[0] as usize, table[1]), (i + 1, 0), "{name}");
+            assert!(table.len() == 100 && table[1..].is_sorted(), "{name}");
+        }
         while let Some(title) = lines.next() {
             if title.starts_with("= ") {
                 continue;
@@ -209,6 +219,18 @@ async fn serves_cheats_the_core_understands() {
             while let Some(code) = lines.next_if(|l| l.len() == 13 && is_hex(&l[..8])) {
                 assert!(TYPES.contains(&&code[..2]), "{name}: {title}: {code}");
                 assert!(is_hex(&code[9..]), "{name}: {title}: {code}");
+                codes += 1;
+            }
+            // Or it resets a level: where the level is, where the EXP is, and the table.
+            if let Some(level) = lines.next_if(|l| l.starts_with("@level ")) {
+                let words: Vec<_> = level.split(' ').collect();
+                let [_, at, exp, table] = words[..] else {
+                    panic!("{name}: {title}: {level}");
+                };
+                for address in [at, exp] {
+                    assert!(address.len() == 8 && is_hex(address) && address.starts_with("80"));
+                }
+                assert!((1..=tables.len()).contains(&table.parse().unwrap()));
                 codes += 1;
             }
             assert!(codes > 0, "{name}: {title} has no codes");
