@@ -488,7 +488,12 @@ async fn art(
         ];
         return Ok((headers, story).into_response());
     }
-    if !file.exists() {
+    let has = |file: &Path| std::fs::metadata(file).is_ok_and(|m| m.len() > 0);
+    let picture = kind != art::Kind::About;
+    let mut grid = art::grid(&dir, kind, &title);
+    // Without a background the page uses the cover, so only covers have another source.
+    let other = kind != art::Kind::Scene && !file.exists();
+    if (picture && grid.is_none()) || (other && !grid.as_deref().is_some_and(has)) {
         // Only for games that are here, so nobody can make the server download others.
         let roms = app.root.join("roms");
         let game = (system.clone(), title.clone());
@@ -500,9 +505,21 @@ async fn art(
         if !known.await.map_err(internal)? {
             return Err(NOT_FOUND);
         }
-        if let Err(error) = art::fetch(&system, kind, &title, &file).await {
+        if picture && grid.is_none() {
+            if let Err(error) = art::fetch_grid(&app.root, &dir, &system, kind, &title).await {
+                art::report(error);
+            }
+            grid = art::grid(&dir, kind, &title);
+        }
+        if other
+            && !grid.as_deref().is_some_and(has)
+            && let Err(error) = art::fetch(&system, kind, &title, &file).await
+        {
             art::report(error);
         }
+    }
+    if let Some(grid) = grid.filter(|p| has(p)) {
+        return send(grid, REVALIDATE, req).await;
     }
     if fs::metadata(&file).await.map_or(0, |m| m.len()) == 0 {
         return Err(NOT_FOUND);

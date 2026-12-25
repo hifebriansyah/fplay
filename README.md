@@ -38,21 +38,30 @@ its description, play time and achievements. The game played last is in front.
 
 ### Covers and descriptions
 
-They come by themselves. The first time the page shows a new game, the server downloads
-its cover and a picture for the background from
-[libretro-thumbnails](https://github.com/libretro-thumbnails), and what its page on Wikipedia
-(CC BY-SA 4.0) says about the story. They stay in `art/`, which git ignores, so this needs internet
-only once per game.
+They come by themselves. The first time the page shows a new game, the server downloads a tall
+cover and a wide background from [SteamGridDB](https://www.steamgriddb.com), and what the
+game's page on Wikipedia (CC BY-SA 4.0) says about the story. They stay in `art/`,
+so this needs internet only once per game. Commit them there when you like: then mf-asus gets
+the same ones with the next deploy.
 
-- The game is found by its file name. `names/` has the names of all 10,000 covers there.
+SteamGridDB needs a free key: sign in there, make one under Preferences, API, and put it in
+`.env`, next to this file. `.env.example` has the name. Git ignores `.env`, so it has to be
+copied to `~/fplay/.env` on mf-asus. No restart is needed.
+
+Without a key, or for a game SteamGridDB does not have, the cover comes from
+[libretro-thumbnails](https://github.com/libretro-thumbnails), and the background is that
+cover, blurred.
+
+- The game is found by its file name. `names/` has the names of all 10,000 libretro covers.
   Upper and lower case, `The`, punctuation and `(Disc 1)` do not matter. Without a region in
   the name, such as `(Europe)`, the American cover is used.
-- The page cuts off the black bar with the name of the console: on the left of American PS1
-  covers, at the bottom of European ones, at the top of PSP ones. Covers without a bar stay whole.
+- The page cuts the black bar with the name of the console off libretro's covers: on the
+  left of American PS1 covers, at the bottom of European ones, at the top of PSP ones.
+  Covers without a bar stay whole.
 - **A nicer picture**, such as a tall poster: save it as `art/ps1/<name>.cover.jpg` (or
   `.webp`), and `.scene.jpg` for the background. It goes before the downloaded one. Without
   `(Disc 1)` in the name it counts for all discs. Grandia, Thousand Arms and Symphony of
-  the Night have one like this. As they are not in git, copy them to mf-asus with `scp`.
+  the Night have one like this. Commit them, so mf-asus gets them too.
 - **A better description**: add it to `names/stories.json`, which goes before Wikipedia.
 - No cover? Then the card shows the name. Rename the file, or use your own picture.
 - A wrong or old one: delete the file in `art/`, and it is downloaded again.
@@ -276,7 +285,7 @@ disk space, but not download time or browser RAM.
 - A PSP save deleted inside a game comes back until it is also deleted in
   `saves/psp/memstick/`.
 
-`roms/`, `bios/`, `saves/` and `art/` are inside the checkout but ignored by git. Never run
+`roms/`, `bios/`, `saves/` and `.env` are inside the checkout but ignored by git. Never run
 `git clean -x` there: it would delete them.
 
 ## Caching
@@ -325,6 +334,7 @@ cargo test
 |---|---|
 | `src/main.rs` | Server, caching, saves, stopping when idle |
 | `src/profile.rs` | Play time and achievements, `saves/profile.json` |
+| `.env.example` | The names of the keys that go in `.env` |
 | `src/art.rs` | Finds and downloads covers, pictures and descriptions |
 | `names/`, `names.sh` | The names of all covers, how to update them, and fplay's own descriptions |
 | `src/games.rs` | Finds games and writes cue sheets |

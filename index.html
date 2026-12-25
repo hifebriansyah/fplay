@@ -30,6 +30,9 @@
     #scene { position: fixed; z-index: -1; inset: 0; overflow: hidden; }
     #scene img { position: absolute; inset: -24px; width: calc(100% + 48px); height: calc(100% + 48px); object-fit: cover; opacity: 0; filter: blur(4px) saturate(1.15); transition: opacity .6s; }
     #scene img.on { opacity: .8; }
+    /* A wide picture made for this: sharp, at the top, and fading out below. */
+    #scene img.hero { inset: 0 0 auto; width: 100%; height: max(62dvh, 32.3vw); object-position: center 25%; filter: none; -webkit-mask-image: linear-gradient(#000 55%, #0000); mask-image: linear-gradient(#000 55%, #0000); }
+    #scene img.hero.on { opacity: .9; }
     #scene::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#100f12a6, #100f1240 25%, #100f12cc 58%, #100f12eb); }
 
     header { display: flex; align-items: center; gap: 16px; padding: 16px var(--side) 0; }
@@ -250,7 +253,12 @@
       el.append(cover);
       if (game.disc) el.append(make("span", "disc", `Disc ${game.disc}`));
       // Only when the mouse moves: covers also slide under one that rests.
-      el.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse" && chosen !== game) { still = false; choose(game); } });
+      el.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse" && chosen !== game) {
+          still = false;
+          choose(game);
+          // Else Enter would start the game that had the focus.
+          if (list.contains(document.activeElement)) el.focus({ preventScroll: true });
+        } });
       el.addEventListener("focus", () => choose(game));
       game.card = el;
       return make("li", "", el);
@@ -319,9 +327,11 @@
         next.classList.toggle("on", yes);
       };
       if (!game) return pictures[front].classList.remove("on");
+      next.classList.add("hero");
       next.onload = () => swap(true);
-      next.onerror = () => { // no picture of the game: its cover will do
+      next.onerror = () => { // no background: the cover will do, blurred
         next.onerror = () => swap(false);
+        next.classList.remove("hero");
         next.src = artUrl(game, "cover");
       };
       next.src = artUrl(game, "scene");

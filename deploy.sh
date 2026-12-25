@@ -36,7 +36,10 @@ answers() {
 
 pull() {
     [[ $(uname) == Linux ]] || die "run this on mf-asus, not here"
-    [[ -z $(git status --porcelain) ]] || die "~/fplay has local changes: $(git status --short)"
+    # The server downloads covers to art/, so new files there are normal.
+    local changes
+    changes=$(git status --short -- . ':!art')
+    [[ -z $changes ]] || die "~/fplay has local changes: $changes"
     check_transfers
     say "Pulling the latest commit of main"
     git fetch --quiet --depth 1 origin main

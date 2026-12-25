@@ -251,7 +251,7 @@ async fn serves_covers_of_its_own_games_only() {
     let dir = Dir::new("art");
     dir.write("roms/ps1/My Own Game (Disc 1).chd", "x");
     dir.write("art/ps1/My Own Game (Disc 1).cover.png", "picture");
-    dir.write("art/ps1/My Own Game (Disc 1).scene.png", ""); // there is none
+    dir.write("art/ps1/My Own Game (Disc 1).hero.png", ""); // there is none
     let get = async |url: &str| dir.get(url).await.0.as_u16();
     let (status, headers, body) = dir.get("/art/ps1/cover/My%20Own%20Game%20(Disc%201)").await;
     assert_eq!((status.as_u16(), body.as_str()), (200, "picture"));

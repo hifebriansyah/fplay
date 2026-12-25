@@ -2,8 +2,10 @@
 /target/
 # Downloaded by vendor.sh.
 /vendor/
-# Covers and descriptions, downloaded by the server.
-/art/
+# Keys. .env.example has their names.
+/.env
+# Covers in art/ can be committed, but not half a download.
+/art/**/*.part
 # Your own files, kept inside the checkout on mf-asus.
 /roms/
 /bios/
