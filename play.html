@@ -589,12 +589,10 @@
     }
 
     function explainIsolation() {
-      const local = `http://localhost:${location.port}/play${location.search}`;
-      const command = document.createElement("code");
-      command.textContent = `ssh -N -L ${location.port}:localhost:${location.port} mf@${location.hostname}`;
       const link = document.createElement("a");
-      link.href = link.textContent = local;
-      message.replaceChildren("PSP games need a secure page, so they only run over localhost.\nRun this on your computer:\n", command, "\nthen open\n", link);
+      link.href = `https://mf.situs.id:3443/play${location.search}`;
+      link.textContent = "Play it there";
+      message.replaceChildren("The browser only runs PSP games over HTTPS,\nat mf.situs.id:3443.\n", link);
     }
 
     /** The PS1 disc, ready to start. The rest of it downloads while playing. */

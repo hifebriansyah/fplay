@@ -1,0 +1,15 @@
+[Unit]
+Description=HTTPS for the apps, at mf.situs.id
+ConditionPathExists=%h/caddy/.env
+
+[Service]
+EnvironmentFile=%h/caddy/.env
+# The RAM diet: clean up earlier, and never take much.
+Environment=GOMEMLIMIT=40MiB
+MemoryMax=200M
+ExecStart=%h/caddy/caddy run --config %h/caddy/Caddyfile
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target

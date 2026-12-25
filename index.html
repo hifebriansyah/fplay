@@ -68,6 +68,7 @@
     .play svg { width: 18px; height: 18px; fill: currentColor; }
     .play:focus-visible, .badge:focus-visible, .text a:focus-visible { outline: 3px solid var(--text); outline-offset: 2px; }
     .text { max-width: 66ch; margin: 16px 0 0; font-size: 15px; }
+    .note a { color: var(--accent-text); }
     .text a { color: var(--accent-text); font-size: 13px; white-space: nowrap; }
     .note { display: flex; gap: 10px; max-width: 66ch; margin: 14px 0 0; color: var(--muted); font-size: 13px; }
     code { padding: 1px 5px; background: var(--surface-2); border-radius: 5px; color: var(--text); overflow-wrap: anywhere; user-select: all; }
@@ -354,8 +355,10 @@
         return [say("No PS1 BIOS found, so a built-in replacement is used and some games will not start. Put yours in ", code("bios/"), ".")];
       }
       if (system === "psp" && !crossOriginIsolated) {
-        return [say("PSP games only run over localhost. Run ", code(`ssh -N -L ${location.port}:localhost:${location.port} mf@${location.hostname}`),
-          " on this computer, then open ", code(`http://localhost:${location.port}`), ".")];
+        // The same server with HTTPS. See "Open it" in the README.
+        const link = make("a", "", "mf.situs.id:3443");
+        link.href = "https://mf.situs.id:3443/";
+        return [say("The browser only runs PSP games over HTTPS. Open ", link, " instead.")];
       }
       return [];
     }

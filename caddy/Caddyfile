@@ -1,0 +1,25 @@
+# HTTPS for apps on this machine, at mf.situs.id (points to 192.168.0.42, home network only).
+# Another app: copy a block, change both ports, then `systemctl --user restart caddy`.
+{
+	admin off
+	auto_https disable_redirects
+}
+
+(cert) {
+	tls {
+		dns cloudflare {env.CLOUDFLARE_DNS_TOKEN}
+		resolvers 1.1.1.1
+	}
+}
+
+# fplay
+mf.situs.id:3443 {
+	import cert
+	reverse_proxy localhost:3003
+}
+
+# fanime
+mf.situs.id:3442 {
+	import cert
+	reverse_proxy localhost:3002
+}

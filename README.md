@@ -9,16 +9,32 @@ There is no login. Keep it on a trusted network.
 ## Open it
 
 - **PS1:** <http://mf-asus.local:3003>, from any device on the network.
-- **PSP:** the PSP emulator needs `SharedArrayBuffer`, which browsers only allow
-  on HTTPS or localhost. Make a tunnel on the computer you play on:
+- **PSP and PS1:** <https://mf.situs.id:3443>, from any device on the network, in Chrome,
+  Edge or Firefox. The PSP emulator needs `SharedArrayBuffer`, which browsers only allow
+  on HTTPS or localhost.
 
-  ```sh
-  ssh -N -L 3003:localhost:3003 mf@mf-asus.local
-  ```
+The browser counts the two as different sites, but both use the saves on the server.
 
-  Then open <http://localhost:3003> in Chrome, Edge or Firefox. PS1 works there
-  too. The browser counts it as another site than `mf-asus.local`, but both use
-  the saves on the server.
+### HTTPS
+
+`mf.situs.id` is a DNS record on Cloudflare (DNS only, not proxied) with mf-asus's address
+at home, `192.168.0.42`. Nothing is open to the internet. The router has to keep giving
+mf-asus that address. Looking up the name needs internet; without it, use a tunnel for PSP
+games: `ssh -N -L 3013:localhost:3003 mf@mf-asus.local`, then <http://localhost:3013>.
+
+[Caddy](https://caddyserver.com) answers on mf-asus and passes everything on: port 3443 to
+fplay, 3442 to fanime. It gets the certificate from Let's Encrypt and renews it by itself,
+proving through Cloudflare's DNS that the domain is ours. It has to keep running, and takes
+about 55 MB of RAM. `caddy/` has copies of its two files. To set it up again:
+
+1. Download Caddy with the plugin `github.com/caddy-dns/cloudflare` from
+   <https://caddyserver.com/download> to `~/caddy/caddy`, and put `caddy/Caddyfile` next to it.
+2. Put `CLOUDFLARE_DNS_TOKEN=...` in `~/caddy/.env`: a token that can edit the DNS of
+   `situs.id`. Only you should be able to read the file (`chmod 600`).
+3. Copy `caddy/caddy.service` to `~/.config/systemd/user/`, then
+   `systemctl --user daemon-reload && systemctl --user enable --now caddy`.
+
+If something is wrong: `journalctl --user -u caddy -n 30`.
 
 ## Choose a game
 
@@ -335,6 +351,7 @@ cargo test
 |---|---|
 | `src/main.rs` | Server, caching, saves, stopping when idle |
 | `src/profile.rs` | Play time and achievements, `saves/profile.json` |
+| `caddy/` | HTTPS on mf-asus: copies of Caddy's config and service |
 | `.env.example` | The names of the keys that go in `.env` |
 | `src/art.rs` | Finds and downloads covers, pictures and descriptions |
 | `names/`, `names.sh` | The names of all covers, how to update them, and fplay's own descriptions |
