@@ -49,9 +49,9 @@
     .game {
       position: relative; display: block; height: var(--cover); aspect-ratio: 2 / 3; overflow: hidden; border-radius: 8px;
       background: var(--surface-2); color: inherit; text-decoration: none; outline: 0;
-      box-shadow: 0 6px 20px #0008; opacity: .72; transition: transform .18s ease-out, opacity .18s, box-shadow .18s;
+      box-shadow: 0 6px 20px #0008; filter: brightness(.7); transition: transform .18s ease-out, filter .18s, box-shadow .18s;
     }
-    .game[aria-current] { opacity: 1; transform: scale(1.06); box-shadow: 0 0 0 3px var(--text), 0 14px 44px #000c; }
+    .game[aria-current] { filter: none; transform: scale(1.06); box-shadow: 0 0 0 3px var(--text), 0 14px 44px #000c; }
     .game:focus-visible { box-shadow: 0 0 0 3px var(--text), 0 0 0 7px var(--accent), 0 14px 44px #000c; }
     .game img { position: absolute; opacity: 0; transition: opacity .2s; }
     .game img.on { opacity: 1; }

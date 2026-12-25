@@ -39,7 +39,8 @@ its description, play time and achievements. The game played last is in front.
 ### Covers and descriptions
 
 They come by themselves. The first time the page shows a new game, the server downloads a tall
-cover and a wide background from [SteamGridDB](https://www.steamgriddb.com), and what the
+cover and a wide background (a hero, else a 920×430 cover) from
+[SteamGridDB](https://www.steamgriddb.com), and what the
 game's page on Wikipedia (CC BY-SA 4.0) says about the story. They stay in `art/`,
 so this needs internet only once per game. Commit them there when you like: then mf-asus gets
 the same ones with the next deploy.

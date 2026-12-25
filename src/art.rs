@@ -53,6 +53,22 @@ impl Kind {
         }
     }
 
+    /// What to ask SteamGridDB for, the best first. Not every game has a hero; then a wide
+    /// cover will do as a background, better one without the name on it.
+    fn wanted(self) -> &'static [&'static str] {
+        match self {
+            Self::Cover => {
+                &["grids/game/{id}?dimensions=600x900&styles=alternate,blurred,material"]
+            }
+            Self::Scene => &[
+                "heroes/game/{id}?styles=alternate,blurred,material",
+                "grids/game/{id}?dimensions=920x430&styles=no_logo",
+                "grids/game/{id}?dimensions=920x430&styles=alternate,blurred,material",
+            ],
+            Self::About => &[],
+        }
+    }
+
     /// The file of a game, next to those of the other games.
     pub fn file(self, title: &str) -> String {
         match self {
@@ -183,15 +199,15 @@ pub async fn fetch_grid(
         let games: Grid<GridGame> = ask(&url, &key, &part).await?;
         let mut found = None;
         if let Some(id) = choose_game(system, title, games.data) {
-            let what = if kind == Kind::Cover {
-                "grids/game/{id}?dimensions=600x900&styles=alternate,blurred,material"
-            } else {
-                "heroes/game/{id}?styles=alternate,blurred,material"
-            };
-            let what = what.replace("{id}", &id.to_string());
-            let url = format!("{GRIDS}/{what}&types=static&nsfw=false&humor=false");
-            let pictures: Grid<GridPicture> = ask(&url, &key, &part).await?;
-            found = choose_picture(pictures.data);
+            for what in kind.wanted() {
+                let what = what.replace("{id}", &id.to_string());
+                let url = format!("{GRIDS}/{what}&types=static&nsfw=false&humor=false");
+                let pictures: Grid<GridPicture> = ask(&url, &key, &part).await?;
+                found = choose_picture(pictures.data);
+                if found.is_some() {
+                    break;
+                }
+            }
         }
         let Some((url, format)) = found else {
             fs::write(&part, "")?;
