@@ -153,10 +153,28 @@ a higher resolution needs `mednafen_psx_hw` and its BIOS. Raising the PSP's inte
 resolution made no visible difference in our test, and froze the game when changed
 while playing.
 
-## Widescreen
+## Mods
 
-Games fplay has a mod for get a second round button, for the shape of the picture. Now
-those are **Thousand Arms** and **Grandia**. The button goes through:
+Games fplay has mods for get a second round button, **Mods**, which opens a window with
+a switch for each. The game waits while it is open. The choices are kept per game in that
+browser, the shape of the picture for all games together.
+
+| | Thousand Arms | Grandia |
+|---|---|---|
+| Widescreen: Full, 16:9 or 4:3 | yes | yes |
+| HD textures | yes | yes |
+| 60 pictures a second | yes | yes |
+| Dungeon map | yes | |
+
+**Dungeon map.** In towns, Thousand Arms has a map on Triangle, but not in dungeons. This one
+shows every other room at the bottom left (on touch screens at the top left): where one can
+walk, with a dot for you, and up is where the camera looks. It hides in talks, menus, battles
+and on the world map. It draws the floor the game itself keeps in memory, so a room is
+complete from the start; ways out are not marked. For the US version. See `roommap.js`.
+
+### Widescreen
+
+The shape of the picture:
 
 - **Full**: fills the window, or the whole screen in full screen. On a Mac with a notch
   that is the part below it, which is all macOS gives a browser. Works for every shape
@@ -176,7 +194,7 @@ How it looks:
   needs about a fifth more computing power.
 - The game makes 30 pictures a second. The player draws one more between every two,
   with everything halfway, for 60. The game runs at its own speed, and the picture is
-  1/60 second later. The settings menu can turn this off.
+  1/60 second later.
 
 The disc is not changed, and saves work with and without it. How it works and how to
 add a game: [cores/README.md](cores/README.md). Known: at the castle gate the sky is
@@ -364,7 +382,7 @@ cargo test
 | `names/`, `names.sh` | The names of all covers, how to update them, and fplay's own descriptions |
 | `src/games.rs` | Finds games and writes cue sheets |
 | `src/chd_iso.rs` | Unpacks PSP `.chd` images |
-| `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js`, `cheats.js` | The page with the covers, the player, disc streaming, save states, mods per game and cheats, built into the binary |
+| `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js`, `roommap.js`, `ram.js`, `cheats.js` | The page with the covers, the player, disc streaming, save states, mods per game, the dungeon map, reading a game's memory, and cheats, built into the binary |
 | `progress.js`, `achievements.js` | Counting time and seeing achievements, and what they are |
 | `cheats/` | The cheats of each game |
 | `cores/` | fplay's PS1 core with widescreen, its changes and how to build it |

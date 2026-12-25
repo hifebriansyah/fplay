@@ -170,6 +170,8 @@ async fn serves_the_scripts() {
         "/disc.js",
         "/states.js",
         "/mods.js",
+        "/roommap.js",
+        "/ram.js",
         "/filters.js",
         "/cheats.js",
         "/achievements.js",

@@ -24,7 +24,7 @@
     @media (prefers-reduced-motion: reduce) { #loader.busy .bar div { animation: none; width: 100%; opacity: .4; } }
     #stage .ejs_loading_text:not(.ejs_error_text) { display: none; } /* #loader shows this instead */
     #stage .ejs_message { top: max(12px, env(safe-area-inset-top)); left: calc(56px + max(12px, env(safe-area-inset-left))); color: inherit; } /* beside the back button, not under it */
-    #back, #filter, #shape {
+    #back, #filter, #open-mods {
       position: fixed; z-index: 10; top: max(12px, env(safe-area-inset-top));
       display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
       background: #18171ccc; color: inherit; opacity: .7; cursor: pointer;
@@ -39,15 +39,15 @@
     #ring span { display: block; margin: 3px -8px 0; }
     #back { left: max(12px, env(safe-area-inset-left)); }
     #filter { right: max(12px, env(safe-area-inset-right)); }
-    #shape { right: calc(52px + max(12px, env(safe-area-inset-right))); }
+    #open-mods { right: calc(52px + max(12px, env(safe-area-inset-right))); }
     @media (any-pointer: coarse) { #filter, #ring { right: calc(56px + env(safe-area-inset-right)); } } /* next to the touch menu icon */
-    @media (any-pointer: coarse) { #shape { right: calc(108px + env(safe-area-inset-right)); } }
+    @media (any-pointer: coarse) { #open-mods { right: calc(108px + env(safe-area-inset-right)); } }
     #filter.on { background: #6366f1; }
     #filter:not(.sharp) span, #filter.sharp svg { display: none; }
-    #filter, #shape { font: 600 12px/1 system-ui, sans-serif; }
-    #filter[hidden], #shape[hidden] { display: none; }
-    #back:hover, #back:focus-visible, #filter:hover, #filter:focus-visible, #shape:hover, #shape:focus-visible { opacity: 1; }
-    #back svg, #filter svg { width: 20px; height: 20px; }
+    #filter { font: 600 12px/1 system-ui, sans-serif; }
+    #filter[hidden], #open-mods[hidden] { display: none; }
+    #back:hover, #back:focus-visible, #filter:hover, #filter:focus-visible, #open-mods:hover, #open-mods:focus-visible { opacity: 1; }
+    #back svg, #filter svg, #open-mods svg { width: 20px; height: 20px; }
     #states { width: min(760px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; padding: 20px; border: 1px solid #3a3745; border-radius: 14px; background: #18171c; color: inherit; overflow: auto; }
     #states::backdrop { background: #000a; }
     #states header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
@@ -63,6 +63,25 @@
     .slots .picture { aspect-ratio: 4 / 3; overflow: hidden; border-radius: 6px; background: #000; }
     .slots img { display: block; width: 100%; height: 100%; object-fit: contain; }
     .slots small, #continue small { display: block; color: #b9b6c6; font-size: 12px; }
+    #mods { width: min(460px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); box-sizing: border-box; padding: 0 20px 12px; border: 1px solid #3a3745; border-radius: 14px; background: #18171c; color: inherit; font-size: 14px; overflow: auto; }
+    #mods::backdrop { background: #000a; }
+    #mods header { display: flex; align-items: center; justify-content: space-between; margin-right: -6px; padding: 14px 0 6px; }
+    #mods h2 { margin: 0; font-size: 18px; }
+    #mods .close { display: grid; place-content: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: inherit; cursor: pointer; }
+    #mods .close svg { width: 20px; height: 20px; }
+    #mods fieldset { margin: 0; padding: 0 0 16px; border: 0; }
+    #mods legend { padding: 0 0 8px; font-weight: 600; }
+    #mods fieldset div { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; padding: 4px; border-radius: 10px; background: #26242d; }
+    #mods fieldset label { position: relative; display: grid; place-content: center; min-height: 40px; border-radius: 7px; cursor: pointer; }
+    #mods fieldset label:has(:checked) { background: #6366f1; font-weight: 600; }
+    #mods fieldset input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+    #mods .list > label { display: flex; align-items: start; gap: 12px; padding: 12px 0; border-top: 1px solid #2a2833; font-weight: 600; cursor: pointer; }
+    #mods .list > label input { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: #6366f1; }
+    #mods small { display: block; margin-top: 3px; color: #b9b6c6; font-size: 12px; font-weight: 400; line-height: 1.45; }
+    #mods :focus-visible, #mods fieldset label:has(:focus-visible) { outline: 2px solid #a5b4fc; outline-offset: 1px; }
+    #map { position: fixed; z-index: 9; bottom: calc(64px + env(safe-area-inset-bottom)); left: max(16px, env(safe-area-inset-left)); width: clamp(130px, 30vmin, 260px); aspect-ratio: 1; border-radius: 50%; background: #18171c99; pointer-events: none; }
+    #map[hidden] { display: none; }
+    @media (any-pointer: coarse) { #map { top: calc(64px + env(safe-area-inset-top)); bottom: auto; } } /* above the touch buttons */
     #cheats { width: min(560px, calc(100vw - 32px)); height: min(720px, calc(100dvh - 32px)); box-sizing: border-box; padding: 0; border: 1px solid #3a3745; border-radius: 14px; background: #18171c; color: inherit; font-size: 14px; }
     #cheats[open] { display: flex; flex-direction: column; }
     #cheats::backdrop { background: #000a; }
@@ -133,7 +152,10 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/></svg>
     <span>HD</span>
   </button>
-  <button id="shape" type="button" hidden></button>
+  <button id="open-mods" type="button" title="Mods" aria-label="Mods" hidden>
+    <!-- Lucide sliders-horizontal (ISC) -->
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 4h-7"/><path d="M10 4H3"/><path d="M21 12h-9"/><path d="M8 12H3"/><path d="M21 20h-5"/><path d="M12 20H3"/><path d="M14 2v4"/><path d="M8 10v4"/><path d="M16 18v4"/></svg>
+  </button>
   <div id="ring" role="progressbar" aria-label="Game download" hidden>
     <svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="19"/><circle cx="22" cy="22" r="19" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100"/></svg>
     <b></b><span></span>
@@ -158,6 +180,17 @@
       </button>
     </header>
     <div class="slots"></div>
+  </dialog>
+  <canvas id="map" role="img" aria-label="Map of this room" hidden></canvas>
+  <dialog id="mods" aria-labelledby="mods-title">
+    <header>
+      <h2 id="mods-title">Mods</h2>
+      <button type="button" class="close" aria-label="Close">
+        <!-- Lucide x (ISC) -->
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+      </button>
+    </header>
+    <div class="list"></div>
   </dialog>
   <dialog id="cheats" aria-labelledby="cheats-title">
     <header>
