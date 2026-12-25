@@ -476,6 +476,18 @@ async fn art(
     let kind = art::Kind::parse(&kind).ok_or(NOT_FOUND)?;
     let dir = below(&app.root.join("art"), &system)?;
     let file = below(&dir, &kind.file(&title))?;
+    if let Some(own) = art::own(&dir, kind, &title) {
+        return send(own, REVALIDATE, req).await;
+    }
+    if kind == art::Kind::About
+        && let Some(story) = art::story(&title)
+    {
+        let headers = [
+            (header::CONTENT_TYPE, "application/json"),
+            (header::CACHE_CONTROL, "no-cache"),
+        ];
+        return Ok((headers, story).into_response());
+    }
     if !file.exists() {
         // Only for games that are here, so nobody can make the server download others.
         let roms = app.root.join("roms");

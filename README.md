@@ -40,15 +40,21 @@ its description, play time and achievements. The game played last is in front.
 
 They come by themselves. The first time the page shows a new game, the server downloads
 its cover and a picture for the background from
-[libretro-thumbnails](https://github.com/libretro-thumbnails), and the start of its page on
-Wikipedia (CC BY-SA 4.0). They stay in `art/`, which git ignores, so this needs internet
+[libretro-thumbnails](https://github.com/libretro-thumbnails), and what its page on Wikipedia
+(CC BY-SA 4.0) says about the story. They stay in `art/`, which git ignores, so this needs internet
 only once per game.
 
 - The game is found by its file name. `names/` has the names of all 10,000 covers there.
   Upper and lower case, `The`, punctuation and `(Disc 1)` do not matter. Without a region in
   the name, such as `(Europe)`, the American cover is used.
-- No cover? Then the card shows the name. Rename the file, or put your own picture at
-  `art/ps1/<name>.cover.png` (`.scene.png` for the background).
+- The page cuts off the black bar with the name of the console: on the left of American PS1
+  covers, at the bottom of European ones, at the top of PSP ones. Covers without a bar stay whole.
+- **A nicer picture**, such as a tall poster: save it as `art/ps1/<name>.cover.jpg` (or
+  `.webp`), and `.scene.jpg` for the background. It goes before the downloaded one. Without
+  `(Disc 1)` in the name it counts for all discs. Grandia, Thousand Arms and Symphony of
+  the Night have one like this. As they are not in git, copy them to mf-asus with `scp`.
+- **A better description**: add it to `names/stories.json`, which goes before Wikipedia.
+- No cover? Then the card shows the name. Rename the file, or use your own picture.
 - A wrong or old one: delete the file in `art/`, and it is downloaded again.
 - `./names.sh` updates the names, for games that were added there later.
 
@@ -320,7 +326,7 @@ cargo test
 | `src/main.rs` | Server, caching, saves, stopping when idle |
 | `src/profile.rs` | Play time and achievements, `saves/profile.json` |
 | `src/art.rs` | Finds and downloads covers, pictures and descriptions |
-| `names/`, `names.sh` | The names of all covers, and how to update them |
+| `names/`, `names.sh` | The names of all covers, how to update them, and fplay's own descriptions |
 | `src/games.rs` | Finds games and writes cue sheets |
 | `src/chd_iso.rs` | Unpacks PSP `.chd` images |
 | `index.html`, `play.html`, `disc.js`, `states.js`, `mods.js`, `cheats.js` | The page with the covers, the player, disc streaming, save states, mods per game and cheats, built into the binary |

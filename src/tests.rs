@@ -260,6 +260,15 @@ async fn serves_covers_of_its_own_games_only() {
         get("/art/ps1/scene/My%20Own%20Game%20(Disc%201)").await,
         404
     );
+    // Your own picture goes first, for every disc.
+    dir.write("art/ps1/My Own Game.cover.jpg", "mine");
+    for disc in 1..=2 {
+        let url = format!("/art/ps1/cover/My%20Own%20Game%20(Disc%20{disc})");
+        let (_, headers, body) = dir.get(&url).await;
+        assert_eq!(body, "mine");
+        assert_eq!(headers["content-type"], "image/jpeg");
+    }
+    assert!(dir.get("/art/ps1/about/Grandia").await.2.contains("Justin"));
     // Nothing is downloaded for games that are not here.
     for url in [
         "/art/ps1/cover/Grandia",
@@ -270,7 +279,7 @@ async fn serves_covers_of_its_own_games_only() {
     ] {
         assert_eq!(get(url).await, 404, "{url}");
     }
-    assert_eq!(files::read_dir(dir.0.join("art/ps1")).unwrap().count(), 2);
+    assert_eq!(files::read_dir(dir.0.join("art/ps1")).unwrap().count(), 3);
     assert_eq!(get("/profile").await, 308); // the page that was there before
 }
 

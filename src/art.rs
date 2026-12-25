@@ -8,8 +8,9 @@
 use crate::{internal, url_path};
 use serde::{Deserialize, Serialize};
 use std::{
+    collections::BTreeMap,
     fs, io,
-    path::Path,
+    path::{Path, PathBuf},
     process::Stdio,
     sync::atomic::{AtomicU32, Ordering},
     time::Duration,
@@ -47,6 +48,25 @@ impl Kind {
             Self::About => format!("{title}.about.json"),
         }
     }
+}
+
+/// Your own picture, `<title>.cover.jpg` and the like. All discs can share one, without
+/// the disc in its name.
+pub fn own(dir: &Path, kind: Kind, title: &str) -> Option<PathBuf> {
+    let kind = match kind {
+        Kind::Cover => "cover",
+        Kind::Scene => "scene",
+        Kind::About => return None,
+    };
+    let disc = title.to_lowercase().rfind(" (dis");
+    let all_discs = disc.and_then(|at| title.get(..at));
+    // `<title>.cover.png` is the one that was downloaded, so it comes after these.
+    ["jpg", "webp", "png"]
+        .into_iter()
+        .flat_map(|e| [Some(title).filter(|_| e != "png"), all_discs].map(|name| (name, e)))
+        .filter_map(|(name, e)| Some(format!("{}.{kind}.{e}", name?)))
+        .map(|name| dir.join(name))
+        .find(|file| fs::metadata(file).is_ok_and(|m| m.len() > 0))
 }
 
 /// The words of a name without what is in brackets. File names write `:` and `&` in
@@ -145,7 +165,19 @@ async fn curl(url: &str, file: &Path) -> io::Result<u16> {
 #[derive(Serialize)]
 struct About {
     text: String,
-    url: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    url: Option<String>,
+}
+
+/// What fplay itself tells about a game.
+pub fn story(title: &str) -> Option<String> {
+    let stories: BTreeMap<String, String> =
+        serde_json::from_str(include_str!("../names/stories.json")).ok()?;
+    let wanted = words(title);
+    let (_, text) = stories
+        .into_iter()
+        .find(|(name, _)| words(name) == wanted)?;
+    serde_json::to_string(&About { text, url: None }).ok()
 }
 
 #[derive(Deserialize)]
@@ -167,7 +199,60 @@ struct Page {
     extract: String,
 }
 
-/// Without brackets that hold the Japanese name or nothing, and only the first sentences.
+/// Whether a sentence tells the story, and not who made the game and when it came out.
+fn tells(sentence: &str) -> bool {
+    let sentence = sentence.to_lowercase();
+    [
+        "the story",
+        "the plot",
+        "takes place",
+        "follows",
+        "set in",
+        "is set",
+        "player controls",
+        "players control",
+        "protagonist",
+        "assume the role",
+        "takes the role",
+        "in which",
+        "quest",
+    ]
+    .iter()
+    .any(|words| sentence.contains(words))
+        && ![
+            "was released",
+            "were released",
+            "sold",
+            "sales",
+            "scenario",
+            "critic",
+            "review",
+            "remake",
+        ]
+        .iter()
+        .any(|words| sentence.contains(words))
+}
+
+/// The sentences of a text. A full stop in a name (`Dr. Light`) ends none.
+fn sentences(text: &str) -> Vec<&str> {
+    let mut all = Vec::new();
+    let mut from = 0;
+    for (at, _) in text.match_indices(". ") {
+        let word = text[from..at].rsplit(' ').next().unwrap_or("");
+        let short = [
+            "Dr", "Mr", "Mrs", "Ms", "St", "Jr", "vs", "No", "Inc", "Ltd", "Co",
+        ];
+        if word.chars().count() > 1 && !short.contains(&word) {
+            all.push(&text[from..=at]);
+            from = at + 2;
+        }
+    }
+    all.push(&text[from..]);
+    all
+}
+
+/// The part that tells the story if there is one, else the beginning. Without brackets
+/// that hold the Japanese name or nothing.
 fn shorten(text: &str) -> String {
     let mut out = String::new();
     let mut rest = text;
@@ -186,11 +271,20 @@ fn shorten(text: &str) -> String {
     }
     out += rest;
     let text = out.split_whitespace().collect::<Vec<_>>().join(" ");
-    let end = text
-        .match_indices(". ")
-        .map(|(at, _)| at + 1)
-        .find(|at| *at >= ENOUGH);
-    text[..end.unwrap_or(text.len())].to_owned()
+    let all = sentences(&text);
+    let start = all.iter().position(|s| tells(s)).unwrap_or(0);
+    let mut short = String::new();
+    for (i, sentence) in all[start..].iter().enumerate() {
+        let on_topic = start == 0 || i == 0 || tells(sentence);
+        if short.len() >= ENOUGH || (!on_topic && short.len() >= ENOUGH / 2) {
+            break;
+        }
+        if i > 0 {
+            short.push(' ');
+        }
+        short += sentence;
+    }
+    short
 }
 
 /// The page about this very game: not a sequel, nor the series if there is a choice.
@@ -204,10 +298,10 @@ fn choose(title: &str, mut pages: Vec<Page>) -> Option<About> {
     let page = pages.into_iter().min_by_key(|p| (series(p), p.index))?;
     Some(About {
         text: shorten(&page.extract),
-        url: format!(
+        url: Some(format!(
             "https://en.wikipedia.org/wiki/{}",
             url_path(Path::new(&page.title.replace(' ', "_")))
-        ),
+        )),
     })
 }
 
@@ -360,9 +454,14 @@ mod tests {
         ];
         let about = choose("Grandia (Disc 1)", pages).unwrap();
         assert_eq!(about.text, "Grandia is a game (1997). It is long.");
-        assert!(about.url.ends_with("/Grandia_(video_game)"));
+        assert!(about.url.unwrap().ends_with("/Grandia_(video_game)"));
         assert!(choose("Grandia", vec![page(1, "Lunar", "A game.")]).is_none());
-        let long = format!("{}. Second. Third.", "x".repeat(ENOUGH));
+        let long = format!("{}. Second one here. Third.", "x".repeat(ENOUGH));
         assert_eq!(shorten(&long).len(), ENOUGH + 1);
+        let text = "Tale is a 1997 game by Someone. It was released twice. The story follows \
+                    Dr. Light, who lost a cat. He finds two. It sold a million copies.";
+        assert!(shorten(text).starts_with("The story follows Dr. Light, who lost a cat. He"));
+        assert!(story("Grandia (USA) (Disc 2)").unwrap().contains("Justin"));
+        assert!(story("Grandia II").is_none());
     }
 }

@@ -44,14 +44,14 @@
     #games { display: flex; align-items: center; gap: 34px; margin: 0; padding: 32px var(--side) 28px; overflow-x: auto; list-style: none; scrollbar-width: none; }
     #games::-webkit-scrollbar { display: none; }
     .game {
-      position: relative; display: block; height: var(--cover); aspect-ratio: 1; overflow: hidden; border-radius: 8px;
+      position: relative; display: block; height: var(--cover); aspect-ratio: 2 / 3; overflow: hidden; border-radius: 8px;
       background: var(--surface-2); color: inherit; text-decoration: none; outline: 0;
       box-shadow: 0 6px 20px #0008; opacity: .72; transition: transform .18s ease-out, opacity .18s, box-shadow .18s;
     }
-    .game.psp { aspect-ratio: 132 / 226; }
     .game[aria-current] { opacity: 1; transform: scale(1.06); box-shadow: 0 0 0 3px var(--text), 0 14px 44px #000c; }
     .game:focus-visible { box-shadow: 0 0 0 3px var(--text), 0 0 0 7px var(--accent), 0 14px 44px #000c; }
-    .game img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .game img { position: absolute; opacity: 0; transition: opacity .2s; }
+    .game img.on { opacity: 1; }
     .game .name { display: grid; place-content: center; justify-items: center; gap: 12px; height: 100%; padding: 16px; font-weight: 600; text-align: center; overflow-wrap: anywhere; }
     .game .name svg { width: 32px; height: 32px; color: var(--accent-text); }
     .game.bad .name svg, .note svg { color: var(--amber); }
@@ -166,6 +166,7 @@
     const artUrl = (game, kind) => `/art/${game.system}/${kind}/${encodeURIComponent(game.title)}`;
 
     let library, games = [], chosen = null, settle = 0;
+    let still = true; // until something is chosen by hand
 
     // --- The games ---------------------------------------------------------
 
@@ -183,6 +184,53 @@
       return games.sort((a, b) => last(b) - last(a) || current(b) - current(a)); // the rest stays by name
     }
 
+    /**
+     * How much of a cover is the bar with the name of the console, as parts of its size: on
+     * the left on American PS1 games, at the bottom on European ones, at the top on the PSP.
+     * It is black with white letters, or without colour on the PSP. Other covers have none.
+     */
+    function bars(cover, system) {
+      const N = 100;
+      const canvas = Object.assign(document.createElement("canvas"), { width: N, height: N });
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      context.imageSmoothingQuality = "high";
+      context.drawImage(cover, 0, 0, N, N);
+      const { data } = context.getImageData(0, 0, N, N);
+      const look = (left, right, top, bottom) => {
+        let black = 0, white = 0, colour = 0, all = 0;
+        for (let y = top; y < bottom; y++) for (let x = left; x < right; x++, all++) {
+          const pixel = data.subarray((y * N + x) * 4, (y * N + x) * 4 + 3);
+          const least = Math.min(...pixel), most = Math.max(...pixel);
+          black += most < 70;
+          white += least > 150;
+          colour += most - least > 60;
+        }
+        return { black: black / all, white: white / all, colour: colour / all };
+      };
+      const none = { left: 0, top: 0, bottom: 0 };
+      if (system === "psp") {
+        const { colour, white } = look(2, 85, 1, 5);
+        return colour < 0.05 && white < 0.3 && cover.naturalHeight / cover.naturalWidth > 1.6 ? { ...none, top: 0.065 } : none;
+      }
+      const side = look(1, 13, 17, 79);
+      if (side.black > 0.4 && side.white > 0.12 && side.colour < 0.05) return { ...none, left: 0.16 };
+      const foot = look(2, 98, 89, 99);
+      if (foot.black > 0.6 && foot.white > 0.1 && foot.colour < 0.05) return { ...none, bottom: 0.17 };
+      return none;
+    }
+
+    /** Gives the card the shape of its cover, without the bar. */
+    function fit(cover, system) {
+      const { left, top, bottom } = bars(cover, system);
+      const width = 1 - left, height = 1 - top - bottom;
+      Object.assign(cover.style, {
+        width: `${100 / width}%`, height: `${100 / height}%`,
+        left: `${-100 * left / width}%`, top: `${-100 * top / height}%`,
+      });
+      cover.parentElement.style.aspectRatio = cover.naturalWidth * width / (cover.naturalHeight * height);
+      cover.classList.add("on");
+    }
+
     function card(game) {
       const el = make("a", `game ${game.system}`);
       if (game.problem) el.classList.add("bad");
@@ -192,14 +240,17 @@
       el.append(make("span", "name", icon(game.problem ? "alert" : "gamepad-2"), game.name));
       const cover = new Image();
       cover.alt = "";
-      cover.loading = "lazy";
       cover.draggable = false;
+      cover.onload = () => {
+        fit(cover, game.system);
+        if (still && chosen) center(chosen, "instant"); // it moved, because covers differ in width
+      };
       cover.onerror = () => cover.remove(); // the name is below it
       cover.src = artUrl(game, "cover");
       el.append(cover);
       if (game.disc) el.append(make("span", "disc", `Disc ${game.disc}`));
       // Only when the mouse moves: covers also slide under one that rests.
-      el.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse" && chosen !== game) choose(game); });
+      el.addEventListener("pointermove", (event) => { if (event.pointerType === "mouse" && chosen !== game) { still = false; choose(game); } });
       el.addEventListener("focus", () => choose(game));
       game.card = el;
       return make("li", "", el);
@@ -226,6 +277,7 @@
     }
 
     function go(game) {
+      still = false;
       choose(game);
       game.card.focus({ preventScroll: true });
       center(game);
@@ -357,6 +409,7 @@
         const text = about.querySelector(".text");
         if (chosen !== game || !text) return;
         if (!found) return text.remove();
+        if (!found.url) return text.replaceChildren(found.text);
         const source = make("a", "", "Wikipedia");
         source.href = found.url;
         source.target = "_blank";
