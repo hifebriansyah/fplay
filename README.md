@@ -193,13 +193,16 @@ the US versions of:
 |---|---|
 | Castlevania: Symphony of the Night | 363 |
 | Grandia | 300 |
-| Thousand Arms | 352 |
+| Thousand Arms | 359 |
 
 - Cheats are off when a game starts. Tick what you want and close the window.
 - They change the game's memory, so what they did is in your saves too. Save to a slot
   first. Some old codes can freeze a game or its story, so use a few at a time.
 - Switching off a cheat stops it, but level 99 stays level 99. Only the game's own
   instructions, such as for walking through walls, are put back.
+- In Thousand Arms, **Reset level to match EXP** puts a character's level back to what
+  their EXP says, once, from the game's own tables. Level 99 only changes the number: HP and
+  the other stats do not grow with it, and a reset does not add the growth that was missed.
 - **Type a code** opens the emulator's own menu, for other GameShark codes. Codes with
   `??` are not in the lists, because they need a value you choose.
 

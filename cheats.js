@@ -8,6 +8,9 @@
 // A list is a text file: `= Group`, then a name with its codes below it. `@code` says
 // where the game's own instructions are. A cheat that changes those would stay after
 // it is switched off, so the instructions are put back then.
+//
+// `@level <level> <EXP> <table>` in place of codes puts a level back to what the EXP says,
+// once. `@exp <table> ...` is the EXP that each level needs.
 
 const LISTS = [
   { title: /^castlevania\b.*symphony of the night/i, file: "castlevania-symphony-of-the-night" },
@@ -22,12 +25,18 @@ const FRAMES = 500; // ms, plenty for the core to run the codes once
 const hex = (value, digits) => value.toString(16).toUpperCase().padStart(digits, "0");
 
 export function parse(text) {
-  const groups = [], ranges = [];
+  const groups = [], ranges = [], tables = {};
   let cheat = null;
   for (const line of text.split("\n").map((l) => l.trim())) {
     if (!line || line.startsWith("#")) continue;
     if (line.startsWith("@code ")) {
       ranges.push(...line.slice(6).split(" ").map((range) => range.split("-").map((end) => parseInt(end, 16))));
+    } else if (line.startsWith("@exp ")) {
+      const [table, ...needed] = line.slice(5).split(" ").map(Number);
+      tables[table] = needed;
+    } else if (line.startsWith("@level ")) {
+      const [level, exp, table] = line.slice(7).split(" ");
+      cheat.level = { at: parseInt(level.slice(2), 16), exp: parseInt(exp.slice(2), 16), needed: tables[table] };
     } else if (line.startsWith("= ")) {
       groups.push({ name: line.slice(2), cheats: [] });
     } else if (/^[0-9A-F]{8} [0-9A-F]{4}$/.test(line)) {
@@ -131,6 +140,28 @@ export class Cheats {
     }
   }
 
+  /** Puts levels back to what the EXP says. This is done once, so the game can go on from there. */
+  resetLevels() {
+    const cheats = this.active.filter((cheat) => cheat.level);
+    const ram = cheats.length ? this.ram() : null;
+    for (const cheat of cheats) {
+      cheat.on = false;
+      if (!ram) continue;
+      const { at, exp, needed } = cheat.level;
+      const has = new DataView(ram.buffer, ram.byteOffset + exp, 4).getUint32(0, true);
+      const level = needed.filter((exp) => exp <= has).length;
+      // Only while the wrong level is there, so it never holds back a real level up.
+      if (ram[at] !== level) this.undo.push(`E0${hex(at, 6)} ${hex(ram[at], 4)}\n30${hex(at, 6)} ${hex(level, 4)}`);
+    }
+  }
+
+  /** The cheats that would work against this one: a level is reset, or it is always 99. */
+  against(cheat) {
+    const all = this.groups.flatMap((group) => group.cheats);
+    const sets = (one, at) => one.codes.some((code) => code.startsWith(`30${hex(at, 6)}`));
+    return all.filter((other) => (cheat.level && sets(other, cheat.level.at)) || (other.level && sets(cheat, other.level.at)));
+  }
+
   // --- The window ----------------------------------------------------------
 
   open() {
@@ -139,6 +170,8 @@ export class Cheats {
     emulator.pause(true);
     this.undo = [];
     this.dialog.addEventListener("close", () => {
+      this.resetLevels();
+      this.show();
       this.apply();
       if (!wasPaused) emulator.play(true);
       if (this.undo.length) {
@@ -171,7 +204,11 @@ export class Cheats {
       const count = make("small", {});
       const rows = group.cheats.map((cheat) => {
         const box = make("input", { type: "checkbox" });
-        box.addEventListener("change", () => { this.switch(cheat, box.checked); show(); });
+        box.addEventListener("change", () => {
+          this.switch(cheat, box.checked);
+          if (box.checked) for (const other of this.against(cheat)) this.switch(other, false);
+          show();
+        });
         return { cheat, box, row: make("label", {}, box, cheat.name) };
       });
       const element = make("details", {}, make("summary", {}, group.name, count), ...rows.map(({ row }) => row));
@@ -179,8 +216,9 @@ export class Cheats {
     });
     dialog.querySelector(".list").replaceChildren(...sections.map(({ element }) => element));
 
-    const show = () => {
-      for (const { group, count } of sections) {
+    const show = this.show = () => {
+      for (const { group, count, rows } of sections) {
+        for (const { cheat, box } of rows) box.checked = cheat.on;
         const on = group.cheats.filter((cheat) => cheat.on).length;
         count.textContent = on ? `${on} on` : group.cheats.length;
         count.classList.toggle("on", on > 0);
@@ -207,7 +245,7 @@ export class Cheats {
     };
     search.addEventListener("input", filter);
     off.addEventListener("click", () => {
-      for (const { rows } of sections) for (const { cheat, box } of rows) { this.switch(cheat, false); box.checked = false; }
+      for (const { rows } of sections) for (const { cheat } of rows) this.switch(cheat, false);
       show();
     });
     dialog.querySelector(".typed").addEventListener("click", () => { this.typed = true; dialog.close(); });
